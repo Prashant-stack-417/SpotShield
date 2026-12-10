@@ -1,10 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const Core = require("../../extension/themes/core-colors.js");
 const Pkg = require("../../extension/marketplace/package.js");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 test("Core presets and Spicetify color.ini parser work without invalid tokens", () => {
   assert.ok(Core.BUILTIN_PRESETS.length >= 4);
@@ -98,4 +103,11 @@ test("Extension package validator and risk scanner flag eval, cookies, and unreq
     schemes: { Dark: { main: "101411", button: "1ed760" } },
   });
   assert.equal(validTheme.ok, true);
+});
+
+test("dashboard.js compiles cleanly and has no removed latestPlayback references", () => {
+  const dashSrc = fs.readFileSync(path.join(ROOT, "extension/marketplace/dashboard.js"), "utf8");
+  new vm.Script(dashSrc, { filename: "dashboard.js" });
+  assert.equal(/\blatestPlayback\b/.test(dashSrc), false);
+  assert.ok(dashSrc.includes("loadCuratedFallbackExts"));
 });

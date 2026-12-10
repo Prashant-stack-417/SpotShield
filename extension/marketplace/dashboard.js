@@ -59,13 +59,18 @@
   // ------------------------------------------------------------------ Network helpers
   async function ghFetch(url, as = "json") {
     const headers = {};
-    if (S.options.githubToken && url.startsWith("https://api.github.com/")) headers.Authorization = `Bearer ${S.options.githubToken}`;
-    const res = await fetch(url, { headers, cache: "no-cache" });
+    if (S.options && S.options.githubToken && url.startsWith("https://api.github.com/")) headers.Authorization = `Bearer ${S.options.githubToken}`;
+    const res = await fetch(url, { headers });
     if ((res.status === 403 || res.status === 429) && url.includes("api.github.com")) {
       throw new Error("GitHub API rate limit reached. Add an optional GitHub token in Settings to raise it.");
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return as === "json" ? res.json() : res.text();
+  }
+
+  function rawFromGithubUrl(u) {
+    const m = String(u || "").match(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/);
+    return m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}/${m[4]}` : u;
   }
 
   async function cached(key, fn, ttl = CACHE_TTL) {
@@ -99,7 +104,8 @@
 
   function normalizeEntry(e, repo, kind, official) {
     if (!e || typeof e !== "object" || !e.name) return null;
-    const raw = (p) => (p ? Core.rawUrl(repo.owner, repo.repo, repo.branch, p) : null);
+    const branch = e.branch || repo.branch;
+    const raw = (p) => (p ? Core.rawUrl(repo.owner, repo.repo, branch, p) : null);
     const item = {
       kind,
       key: `${repo.owner}/${repo.repo}:${e.name}`,
@@ -109,7 +115,7 @@
       tags: Array.isArray(e.tags) ? e.tags.map(String).slice(0, 6) : [],
       preview: raw(e.preview),
       readme: raw(e.readme),
-      owner: repo.owner, repo: repo.repo, branch: repo.branch,
+      owner: repo.owner, repo: repo.repo, branch,
       stars: repo.stars || 0,
       official: !!official,
       url: `https://github.com/${repo.owner}/${repo.repo}`,
@@ -355,6 +361,21 @@
 
   // ------------------------------------------------------------------ EXTENSIONS (with Explicit Consent & Crash Isolation)
   const extList = { items: [], page: 0, total: 0, loading: false };
+  const CURATED_EXTS = [
+    { name: "Shuffle+", description: "True Fisher-Yates shuffle on playlists, albums, and queue via Spicetify menu.", main: "Extensions/shuffle+.js", owner: "spicetify", repo: "cli", branch: "main" },
+    { name: "Trashbin", description: "Skip songs or artists you mark for skipping during playback.", main: "Extensions/trashbin.js", owner: "spicetify", repo: "cli", branch: "main" },
+    { name: "Bookmarks", description: "Save and jump back to playlists, albums, tracks, or exact timestamps.", main: "Extensions/bookmark.js", owner: "spicetify", repo: "cli", branch: "main" },
+    { name: "Loopy Loop", description: "Loop custom A-B sections inside any playing track.", main: "Extensions/loopyLoop.js", owner: "spicetify", repo: "cli", branch: "main" },
+    { name: "Full App Display", description: "Clean full-screen album art and track display mode.", main: "Extensions/fullAppDisplay.js", owner: "spicetify", repo: "cli", branch: "main" },
+    { name: "Popup Lyrics", description: "Synced floating lyrics view overlay.", main: "Extensions/popupLyrics.js", owner: "spicetify", repo: "cli", branch: "main" },
+  ];
+
+  function reloadActionToast(msg) {
+    toast(msg, false, {
+      label: "Reload Player",
+      onClick: () => api.runtime.sendMessage({ type: "reloadSpotifyTabs" }),
+    });
+  }
 
   function openConsentDrawer(extDraft, onApprove) {
     const scan = Pkg.detectPermissions(extDraft.code || "");
@@ -367,26 +388,32 @@
 
     const approveBtn = h("button", { class: "btn primary" }, "Consent & Enable Extension");
     approveBtn.onclick = async () => {
-      await onApprove(scan.used);
-      closeDrawer();
+      approveBtn.disabled = true;
+      try {
+        await onApprove(scan.used);
+        closeDrawer();
+      } catch (err) {
+        approveBtn.disabled = false;
+        toast((err && err.message) || "Failed to install extension", true);
+      }
     };
     openDrawer(
       h("h2", {}, "Third-Party JavaScript Consent"),
       h("p", { class: "muted small" }, `Review "${extDraft.name}" before running it inside Spotify Web Player. SpotShield blocks raw auth tokens, cookies, and native Android APIs automatically.`),
+      h("div", { class: "row-gap wrap", style: { marginBottom: "12px" } }, approveBtn, h("button", { class: "btn ghost", onclick: closeDrawer }, "Cancel")),
       riskBox,
       h("div", { class: "section-head" }, h("h2", {}, "Detected Capabilities")),
       h("ul", { class: "perm-list" }, ...permItems),
-      h("pre", {}, String(extDraft.code || "").slice(0, 2500) + ((extDraft.code || "").length > 2500 ? "\n…" : "")),
-      h("div", { class: "row-gap wrap" }, approveBtn, h("button", { class: "btn ghost", onclick: closeDrawer }, "Cancel"))
+      h("pre", {}, String(extDraft.code || "").slice(0, 2500) + (String(extDraft.code || "").length > 2500 ? "\n…" : ""))
     );
   }
 
   function installedRow(ext) {
-    const diagExts = (latestPlayback && latestPlayback.diagnostics && latestPlayback.diagnostics.extensions) || [];
-    const diag = diagExts.find((x) => x.id === ext.id);
-    const crashed = diag && diag.status === "crashed";
-    const consented = !!ext.consented || (S.safety.consentedExtensionIds || []).includes(ext.id);
-    const sw = h("input", { type: "checkbox", class: "switch", checked: ext.enabled && consented });
+    S.safety = S.safety || {};
+    const consentedIds = Array.isArray(S.safety.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
+    const consented = !!ext.consented || consentedIds.includes(ext.id);
+    const crashed = !!ext.lastError;
+    const sw = h("input", { type: "checkbox", class: "switch", checked: !!(ext.enabled && consented) });
     sw.onchange = async () => {
       if (sw.checked && !consented) {
         sw.checked = false;
@@ -394,29 +421,31 @@
           ext.consented = true;
           ext.permissions = perms;
           ext.enabled = true;
+          S.safety.consentedExtensionIds = Array.isArray(S.safety.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
           if (!S.safety.consentedExtensionIds.includes(ext.id)) S.safety.consentedExtensionIds.push(ext.id);
           await save(); renderExtensions();
-          toast(`${ext.name} consented & enabled. Reload Player to run.`);
+          reloadActionToast(`${ext.name} enabled.`);
         });
         return;
       }
       ext.enabled = sw.checked;
       await save(); renderExtensions();
-      toast(`${ext.name} ${ext.enabled ? "enabled" : "disabled"}. Reload Player to apply.`);
+      reloadActionToast(`${ext.name} ${ext.enabled ? "enabled" : "disabled"}.`);
     };
 
     const statusBadge = crashed
-      ? h("span", { class: "state bad" }, "Crashed")
+      ? h("span", { class: "state bad" }, "Error")
       : !consented
         ? h("span", { class: "state warn" }, "Needs Consent")
         : ext.enabled
           ? h("span", { class: "state live" }, "Active")
           : h("span", { class: "state" }, "Off");
 
+    const codeLen = String(ext.code || "").length;
     return h("div", { class: "row" },
       h("div", { class: "grow" },
-        h("div", { class: "title" }, ext.name, statusBadge),
-        h("div", { class: "sub" }, `v${ext.version || "1.0.0"} · ${(ext.code.length / 1024).toFixed(1)} KB${crashed && diag.error ? " · Error: " + diag.error : ""}`)),
+        h("div", { class: "title" }, ext.name || "Extension", statusBadge),
+        h("div", { class: "sub" }, `v${ext.version || "1.0.0"} · ${(codeLen / 1024).toFixed(1)} KB${crashed ? " · " + ext.lastError : ""}`)),
       h("div", { class: "actions" },
         h("button", { class: "btn link small", onclick: async () => {
           S.extensions = S.extensions.filter((x) => x !== ext);
@@ -426,26 +455,31 @@
   }
 
   async function installExtensionFromMarket(item) {
-    const code = await ghFetch(Core.rawUrl(item.owner, item.repo, item.branch, item.main), "text");
+    const url = item.rawUrl || Core.rawUrl(item.owner, item.repo, item.branch, item.main);
+    const code = await ghFetch(url, "text");
+    if (!code || !code.trim()) throw new Error("Downloaded extension file was empty");
     openConsentDrawer({ name: item.name, code }, async (perms) => {
+      S.extensions = Array.isArray(S.extensions) ? S.extensions : [];
+      S.safety = S.safety || {};
+      S.safety.consentedExtensionIds = Array.isArray(S.safety.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
       const existing = S.extensions.find((e) => e.id === item.key);
       const ext = {
-        id: item.key, name: item.name, description: item.description, code, enabled: true, consented: true,
-        version: "1.0.0", permissions: perms, url: item.url,
-        source: { owner: item.owner, repo: item.repo, branch: item.branch, path: item.main },
+        id: item.key, name: item.name, description: item.description || "", code, enabled: true, consented: true,
+        version: "1.0.0", permissions: perms, url: item.url || url,
+        source: { owner: item.owner, repo: item.repo, branch: item.branch, path: item.main, url },
         installedAt: Date.now(),
       };
       if (existing) Object.assign(existing, ext); else S.extensions.push(ext);
       if (!S.safety.consentedExtensionIds.includes(ext.id)) S.safety.consentedExtensionIds.push(ext.id);
       await save(); renderExtensions();
-      toast(`${item.name} installed. Reload Player to start.`);
+      reloadActionToast(`${item.name} installed.`);
     });
   }
 
   function extCard(item) {
-    const installed = S.extensions.find((e) => e.id === item.key);
+    const installed = (S.extensions || []).find((e) => e.id === item.key);
     const btn = h("button", { class: "btn " + (installed ? "ghost" : "primary") + " small", disabled: !!installed }, installed ? "Installed" : "Install");
-    btn.onclick = () => busy(btn, "Loading", () => installExtensionFromMarket(item).catch((e) => toast(e.message, true)));
+    btn.onclick = () => busy(btn, "Loading", () => installExtensionFromMarket(item).catch((e) => toast(`Could not install ${item.name}: ${e.message}`, true)));
     return h("div", { class: "row" },
       mediaEl(item, () => {}, "row-thumb"),
       h("div", { class: "grow" },
@@ -456,12 +490,22 @@
   }
 
   function renderExtensions() {
+    S.extensions = Array.isArray(S.extensions) ? S.extensions : [];
     $("#installed-exts").replaceChildren(...(S.extensions.length ? S.extensions.map(installedRow)
       : [empty("No extensions installed", "Install from Marketplace below or add a custom script.")]));
     const items = filterItems(extList.items, $("#ext-search").value);
     if (extList.page) $("#market-exts").replaceChildren(...(items.length ? items.map(extCard) : [empty("No matching extensions")]));
     $("#ext-count").textContent = extList.items.length ? `${extList.items.length} loaded` : "";
     $("#more-exts").hidden = !extList.page || extList.page * 30 >= extList.total;
+  }
+
+  async function loadCuratedFallbackExts() {
+    const extra = await ghFetch(Core.rawUrl("rxri", "spicetify-extensions", "main", "manifest.json")).catch(() => []);
+    const rxriItems = [].concat(extra || [])
+      .map((e) => normalizeEntry(e, { owner: "rxri", repo: "spicetify-extensions", branch: "main", stars: 0 }, "extension", false))
+      .filter((x) => x && !/adblock/i.test(x.name));
+    const coreItems = CURATED_EXTS.map((c) => normalizeEntry(c, { owner: c.owner, repo: c.repo, branch: c.branch, stars: 0 }, "extension", true)).filter(Boolean);
+    return coreItems.concat(rxriItems);
   }
 
   async function loadExtensions() {
@@ -483,7 +527,20 @@
       extList.items.push(...entries.flat().filter(Boolean).filter((x) => !seen.has(x.key)));
       renderExtensions();
     } catch (e) {
-      if (!extList.page) $("#market-exts").replaceChildren(h("div", { class: "error-box" }, `Could not load extensions: ${e.message}`));
+      if (!extList.page) {
+        const fallback = await loadCuratedFallbackExts().catch(() => []);
+        if (fallback.length) {
+          extList.page = 1;
+          extList.total = fallback.length;
+          extList.items = fallback;
+          renderExtensions();
+          toast("GitHub search limited — showing curated Spicetify extensions");
+        } else {
+          $("#market-exts").replaceChildren(h("div", { class: "error-box" }, `Could not load extensions: ${e.message}`));
+        }
+      } else {
+        toast(e.message, true);
+      }
     } finally { extList.loading = false; }
   }
 
@@ -491,7 +548,7 @@
   $("#more-exts").onclick = (e) => busy(e.currentTarget, "Loading", loadExtensions);
   $("#update-exts").onclick = async () => {
     let n = 0;
-    for (const ext of S.extensions) {
+    for (const ext of (S.extensions || [])) {
       if (!ext.source) continue;
       try {
         const url = ext.source.url || Core.rawUrl(ext.source.owner, ext.source.repo, ext.source.branch, ext.source.path);
@@ -511,7 +568,7 @@
     nextBtn.onclick = () => busy(nextBtn, "Loading", async () => {
       try {
         let code = codeIn.value.trim(), source = null;
-        const u = urlIn.value.trim();
+        const u = rawFromGithubUrl(urlIn.value.trim());
         if (!code && u) {
           if (!/^https:\/\//.test(u)) throw new Error("URL must use https://");
           code = await ghFetch(u, "text");
@@ -520,11 +577,14 @@
         if (!code) throw new Error("Provide an https:// script URL or paste JavaScript");
         const nm = nameIn.value.trim() || "Custom Extension";
         openConsentDrawer({ name: nm, code }, async (perms) => {
+          S.extensions = Array.isArray(S.extensions) ? S.extensions : [];
+          S.safety = S.safety || {};
+          S.safety.consentedExtensionIds = Array.isArray(S.safety.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
           const id = Core.uid("ext");
           S.extensions.push({ id, name: nm, code, enabled: true, consented: true, version: "1.0.0", permissions: perms, source, installedAt: Date.now() });
           S.safety.consentedExtensionIds.push(id);
           await save(); renderExtensions();
-          toast(`${nm} added. Reload Player to start.`);
+          reloadActionToast(`${nm} added.`);
         });
       } catch (e) { toast(e.message, true); }
     });
