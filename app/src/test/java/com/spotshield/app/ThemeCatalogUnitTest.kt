@@ -27,10 +27,11 @@ class ThemeCatalogUnitTest {
         val ini = """
             [Nord]
             ; Comment line
+            # Hash comment line
             main = 2E3440
             card = #3B4252
             button = 88C0D0 # inline comment
-            text = ECEFF4
+            text = #ECEFF4 # inline comment with leading hash
             subtext = D8DEE9
         """.trimIndent()
         val parsed = ThemeCatalog.parseColorIni(ini)

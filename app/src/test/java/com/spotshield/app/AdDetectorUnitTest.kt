@@ -20,7 +20,7 @@ class AdDetectorUnitTest {
         assertEquals(Kind.AD, AdDetector.classify(Signal(title = "Advertisement · 1 of 2")))
         assertEquals(Kind.AD, AdDetector.classify(Signal(title = "Advertisement (2 of 3)")))
         assertEquals(Kind.AD, AdDetector.classify(Signal(title = "Spotify Ad - 1/2")))
-        assertEquals(Kind.AD, AdDetector.classify(Signal(title = "जाહેરાત")))
+        assertEquals(Kind.AD, AdDetector.classify(Signal(title = "જાહેરાત")))
         assertEquals(Kind.AD, AdDetector.classify(Signal(title = "विज्ञापन")))
         assertEquals(Kind.AD, AdDetector.classify(Signal(artist = "Advertisement")))
 

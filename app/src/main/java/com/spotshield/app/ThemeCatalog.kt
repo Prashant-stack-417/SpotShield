@@ -85,12 +85,21 @@ object ThemeCatalog {
     fun parseColorIni(rawIni: String): ThemePalette? {
         val values = LinkedHashMap<String, String>()
         for (rawLine in rawIni.lineSequence()) {
-            val line = rawLine.substringBefore(';').substringBefore('#').trim()
-            if (line.isEmpty() || line.startsWith("[")) continue
-            val sep = line.indexOf('=')
+            val noSemi = rawLine.substringBefore(';').trim()
+            if (noSemi.isEmpty() || noSemi.startsWith("#") || noSemi.startsWith("[")) continue
+            val sep = noSemi.indexOf('=')
             if (sep <= 0) continue
-            val key = line.substring(0, sep).trim().lowercase(Locale.ROOT)
-            val hex = normalizeHexColor(line.substring(sep + 1)) ?: continue
+            val key = noSemi.substring(0, sep).trim().lowercase(Locale.ROOT)
+            val rawToken = noSemi.substring(sep + 1).trim()
+                .split(Regex("""\s+"""))
+                .firstOrNull()
+                .orEmpty()
+            val cleanedValue = if (rawToken.startsWith("#")) {
+                "#" + rawToken.substring(1).substringBefore('#')
+            } else {
+                rawToken.substringBefore('#')
+            }
+            val hex = normalizeHexColor(cleanedValue) ?: continue
             values[key] = hex
         }
         if (values.isEmpty()) return null
