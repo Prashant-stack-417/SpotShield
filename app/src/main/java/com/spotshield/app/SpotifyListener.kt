@@ -88,7 +88,7 @@ class SpotifyListener : NotificationListenerService() {
         // Only use a notification belonging to the active Spotify media session.
         return activeNotifications.orEmpty().firstNotNullOfOrNull { n ->
             if (n.packageName != SPOTIFY) return@firstNotNullOfOrNull null
-            val e = n.notification.extras
+            val e = n.notification.extras ?: return@firstNotNullOfOrNull null
             val token = e.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
             if (token != c.sessionToken) null else e.getCharSequence(Notification.EXTRA_TITLE)?.toString()
         }.orEmpty()
