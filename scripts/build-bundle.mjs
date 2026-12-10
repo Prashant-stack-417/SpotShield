@@ -23,7 +23,6 @@ const PLAYER_CHUNKS = [
   "themes/core-colors.js",
   "compatibility/classmatch.js",
   "compatibility/spicetify-api.js",
-  "playback/web-player-controller.js",
   "runtime/spotshield-runtime.js",
   "runtime/android-player-glue.js",
 ];

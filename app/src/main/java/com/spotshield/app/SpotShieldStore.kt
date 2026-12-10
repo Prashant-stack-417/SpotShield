@@ -1,17 +1,14 @@
 package com.spotshield.app
 
 import android.content.Context
-import android.media.AudioManager
 import android.util.Log
-import com.spotshield.modules.ads.VolumeGuardLogic
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.nio.charset.StandardCharsets
 
 /**
- * Thread-safe, atomic JSON storage for SpotShield Web settings, themes, and extensions,
- * plus the Android-backed VolumeGuard for fallback advertisement stream muting.
+ * Thread-safe, atomic JSON storage for SpotShield Web settings, themes, and extensions.
  */
 class SpotShieldStore private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -19,15 +16,6 @@ class SpotShieldStore private constructor(context: Context) {
     private val tmpFile = File(appContext.filesDir, "spotshield.json.tmp")
     private val lock = Any()
     private var root: JSONObject = load()
-
-    val volumeGuard: VolumeGuardLogic by lazy {
-        val prefs = appContext.getSharedPreferences(PREFS_VOLUME_GUARD, Context.MODE_PRIVATE)
-        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        VolumeGuardLogic(
-            PrefsVolumeStore(prefs),
-            AndroidMusicStreamController(audioManager)
-        )
-    }
 
     private fun load(): JSONObject {
         if (!file.exists()) return JSONObject()
@@ -137,8 +125,6 @@ class SpotShieldStore private constructor(context: Context) {
             val state = root.optJSONObject("state") ?: return PlaybackPrefs()
             val pb = state.optJSONObject("playback") ?: return PlaybackPrefs()
             return PlaybackPrefs(
-                adMutingEnabled = pb.optBoolean("adMutingEnabled", true),
-                systemStreamFallback = pb.optBoolean("systemStreamFallback", true),
                 backgroundPlayback = pb.optBoolean("backgroundPlayback", true),
                 pauseOnNoisyAudio = pb.optBoolean("pauseOnNoisyAudio", true),
                 resumeOnHeadphones = pb.optBoolean("resumeOnHeadphones", false),
@@ -149,8 +135,6 @@ class SpotShieldStore private constructor(context: Context) {
     }
 
     data class PlaybackPrefs(
-        val adMutingEnabled: Boolean = true,
-        val systemStreamFallback: Boolean = true,
         val backgroundPlayback: Boolean = true,
         val pauseOnNoisyAudio: Boolean = true,
         val resumeOnHeadphones: Boolean = false,
@@ -158,32 +142,8 @@ class SpotShieldStore private constructor(context: Context) {
         val userAgentMode: String = "mobile_view"
     )
 
-    private class PrefsVolumeStore(
-        private val prefs: android.content.SharedPreferences
-    ) : VolumeGuardLogic.VolumeStore {
-        override fun hasSavedVolume(): Boolean = prefs.contains(KEY_SAVED_VOLUME)
-        override fun getSavedVolume(): Int = prefs.getInt(KEY_SAVED_VOLUME, -1)
-        override fun saveVolume(volume: Int): Boolean =
-            prefs.edit().putInt(KEY_SAVED_VOLUME, volume).commit()
-        override fun clearSavedVolume(): Boolean =
-            prefs.edit().remove(KEY_SAVED_VOLUME).commit()
-    }
-
-    private class AndroidMusicStreamController(
-        private val am: AudioManager
-    ) : VolumeGuardLogic.StreamController {
-        override fun isVolumeFixed(): Boolean = am.isVolumeFixed
-        override fun currentVolume(): Int = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-        override fun maxVolume(): Int = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        override fun setVolume(volume: Int) {
-            am.setStreamVolume(AudioManager.STREAM_MUSIC, volume.coerceIn(0, maxVolume()), 0)
-        }
-    }
-
     companion object {
         private const val TAG = "SpotShieldStore"
-        private const val PREFS_VOLUME_GUARD = "spotshield_volume_guard"
-        private const val KEY_SAVED_VOLUME = "saved_music_volume"
 
         @Volatile
         private var instance: SpotShieldStore? = null

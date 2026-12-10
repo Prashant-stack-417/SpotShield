@@ -97,9 +97,10 @@ class MainActivity : Activity(), PlayerHost.Ui {
 
         fab = createFab().also { btn ->
             val lp = FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM or Gravity.START).apply {
-                setMargins(dp(14), 0, 0, dp(104))
+                setMargins(dp(12), 0, 0, dp(88))
             }
             root.addView(btn, lp)
+            btn.bringToFront()
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -405,11 +406,6 @@ class MainActivity : Activity(), PlayerHost.Ui {
                             msg.optString("content", "{}")
                         )
                         JSONObject().put("ok", ok).toString()
-                    }
-                    "getPlaybackSnapshot" -> player.buildPlaybackSnapshotJson()
-                    "playerCommand" -> {
-                        val cmd = msg.optJSONObject("command") ?: JSONObject()
-                        player.executeCommandSync(cmd)
                     }
                     "getDiagnostics" -> {
                         JSONObject().put("text", player.buildDiagnosticsText()).toString()

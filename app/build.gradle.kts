@@ -39,6 +39,5 @@ android {
 
 dependencies {
     implementation(project(":core"))
-    implementation(project(":modules"))
     testImplementation("junit:junit:4.13.2")
 }

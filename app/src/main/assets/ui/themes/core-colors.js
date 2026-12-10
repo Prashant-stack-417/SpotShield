@@ -143,9 +143,6 @@
     creations: [],
     favorites: [],
     playback: {
-      adMutingEnabled: true,
-      systemStreamFallback: true,
-      hideAdBanners: true,
       backgroundPlayback: true,
       pauseOnNoisyAudio: true,
       resumeOnHeadphones: false,

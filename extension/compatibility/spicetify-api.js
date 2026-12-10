@@ -768,7 +768,7 @@
         (typeof v.getPlayerAPI === "function" || (typeof v.getRegistry === "function" && typeof v.getHistory === "function"));
       const stack = [start];
       let visited = 0;
-      while (stack.length && visited < 60000) {
+      while (stack.length && visited < 8000) {
         const f = stack.pop();
         visited++;
         try {
@@ -1042,8 +1042,8 @@
           log(`React ${runtimeState.react.version} discovered`);
           return;
         }
-        if (++tries < 120) {
-          const tid = setTimeout(findReact, tries < 20 ? 100 : 500);
+        if (++tries < 20) {
+          const tid = setTimeout(findReact, 500);
           if (tid && typeof tid.unref === "function") tid.unref();
         } else warn("React not found; extensions needing Spicetify.React will wait or skip.");
       })();
@@ -1052,7 +1052,9 @@
       (function findPlatform() {
         if (disposed) return;
         let raw = null;
-        try { raw = discoverPlatform(); } catch (e) { warn("Platform discovery error", e); }
+        if (document.querySelector('[data-testid="global-nav-bar"], [data-testid="now-playing-bar"]')) {
+          try { raw = discoverPlatform(); } catch (e) { warn("Platform discovery error", e); }
+        }
         if (raw) {
           runtimeState.platform = buildPlatform(raw);
           S.Platform = runtimeState.platform;
@@ -1061,7 +1063,7 @@
           return;
         }
         ptries++;
-        if (ptries === 40 && !S.Platform) {
+        if (ptries === 8 && !S.Platform) {
           S.Platform = {
             __fallback: true,
             History: {
@@ -1073,8 +1075,10 @@
             },
           };
         }
-        const pid = setTimeout(findPlatform, ptries < 40 ? 250 : 3000);
-        if (pid && typeof pid.unref === "function") pid.unref();
+        if (ptries < 20) {
+          const pid = setTimeout(findPlatform, ptries < 8 ? 600 : 1500);
+          if (pid && typeof pid.unref === "function") pid.unref();
+        }
       })();
 
       installContextMenuHook();

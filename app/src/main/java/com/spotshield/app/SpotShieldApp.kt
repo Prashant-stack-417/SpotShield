@@ -7,12 +7,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 
 class SpotShieldApp : Application() {
-    override fun onCreate() {
-        super.onCreate()
-        // Restore OS music stream volume if a previous process was killed mid-ad.
-        SpotShieldStore.get(this).volumeGuard.restore()
-    }
-
     companion object {
         fun getVersionName(context: Context): String {
             return try {

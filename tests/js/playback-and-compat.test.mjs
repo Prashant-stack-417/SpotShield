@@ -3,158 +3,20 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const Playback = require("../../extension/playback/web-player-controller.js");
 const Compat = require("../../extension/compatibility/spicetify-api.js");
 
-function makeMinimalDocument({ shuffleChecked = "false", audioMuted = false } = {}) {
-  const audioEl = { muted: audioMuted, volume: 0.8 };
-  const shuffleClicks = [];
-  const shuffleBtn = {
-    disabled: false,
-    attrs: { "aria-checked": shuffleChecked, "aria-disabled": "false" },
-    getAttribute(k) { return this.attrs[k] ?? null; },
-    click() {
-      shuffleClicks.push(true);
-      this.attrs["aria-checked"] = this.attrs["aria-checked"] === "true" ? "false" : "true";
-    },
-  };
+function makeMinimalDocument() {
   return {
-    audioEl,
-    shuffleBtn,
-    shuffleClicks,
-    doc: {
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent() {},
-      querySelector(sel) {
-        if (sel.includes("control-button-shuffle")) return shuffleBtn;
-        return null;
-      },
-      querySelectorAll(sel) {
-        if (sel === "audio, video") return [audioEl];
-        return [];
-      },
-      createElement() { return { style: {}, setAttribute() {}, append() {}, remove() {} }; },
-      getElementById() { return null; },
-      body: { append() {}, click() {}, children: [] },
-    },
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() {},
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    createElement() { return { style: {}, setAttribute() {}, append() {}, remove() {} }; },
+    getElementById() { return null; },
+    body: { append() {}, click() {}, children: [] },
   };
 }
-
-test("Web Player controller verifies real shuffle toggle & reports Spotify Free restrictions honestly", async () => {
-  const prevDoc = globalThis.document;
-  const mock = makeMinimalDocument({ shuffleChecked: "false" });
-  globalThis.document = mock.doc;
-
-  try {
-    let state = {
-      isPaused: false,
-      shuffle: true,
-      smartShuffle: false,
-      repeat: 0,
-      item: { uri: "spotify:track:1", name: "Track 1", type: "track", metadata: {} },
-      restrictions: {
-        disallowTogglingShuffleReasons: [],
-        disallowTogglingRepeatContextReasons: [],
-        disallowTogglingRepeatTrackReasons: [],
-      },
-    };
-    const runtimeA = {
-      platform: {
-        PlayerAPI: {
-          _state: state,
-          getState: () => state,
-          setShuffle: async (on) => { state.shuffle = !!on; },
-          setRepeat: async (mode) => { state.repeat = mode; },
-          getQueue: async () => ({
-            queued: [{ uri: "spotify:track:2", name: "Track 2", artists: [{ name: "Artist" }] }],
-          }),
-        },
-        PlaybackAPI: { _volume: 0.9, setVolume: () => {} },
-        UserAPI: { _product_state_service: { _cache: { product: "free" } } },
-      },
-    };
-    const ctrlA = Playback.createWebPlayerController(runtimeA, {
-      Player: { data: state },
-      onReady: (fn) => fn(),
-      uriFromHref: () => "",
-    });
-    const offRes = await ctrlA.setShuffleVerified(false);
-    assert.equal(offRes.ok, true);
-    assert.equal(offRes.shuffle, false);
-    const snapA = await ctrlA.buildCapabilitySnapshot();
-    assert.equal(snapA.accountProduct, "free");
-    assert.equal(snapA.queue.length, 1);
-
-    let restrictedState = {
-      isPaused: false,
-      shuffle: true,
-      smartShuffle: false,
-      repeat: 0,
-      item: { uri: "spotify:track:10", name: "Restricted Track", type: "track", metadata: {} },
-      restrictions: { disallowTogglingShuffleReasons: ["mft_disallow"] },
-    };
-    const ctrlB = Playback.createWebPlayerController(
-      {
-        platform: {
-          PlayerAPI: {
-            _state: restrictedState,
-            getState: () => restrictedState,
-            setShuffle: async () => {},
-          },
-        },
-      },
-      { Player: { data: restrictedState }, onReady: (fn) => fn(), uriFromHref: () => "" }
-    );
-    const blockedRes = await ctrlB.setShuffleVerified(false);
-    assert.equal(blockedRes.ok, false);
-    assert.ok(blockedRes.reason.includes("mft_disallow"));
-  } finally {
-    globalThis.document = prevDoc;
-  }
-});
-
-test("Ad evaluator mutes WebView media during ad and restores volume on music resume", () => {
-  const prevDoc = globalThis.document;
-  const mock = makeMinimalDocument({ audioMuted: false });
-  globalThis.document = mock.doc;
-  let playbackVol = 0.85;
-  try {
-    const rawState = {
-      isPaused: false,
-      item: {
-        uri: "spotify:ad:123",
-        name: "Advertisement · 1 of 2",
-        type: "ad",
-        metadata: { is_advertisement: "true" },
-      },
-    };
-    const ctrl = Playback.createWebPlayerController(
-      {
-        platform: {
-          PlayerAPI: { _state: rawState, getState: () => rawState },
-          PlaybackAPI: { get _volume() { return playbackVol; }, setVolume(v) { playbackVol = v; } },
-        },
-      },
-      { Player: { data: rawState }, onReady: (fn) => fn(), uriFromHref: () => "" }
-    );
-
-    const rAd = ctrl.evaluateAds(true);
-    assert.equal(rAd.inAd, true);
-    assert.equal(rAd.adMutedInPage, true);
-    assert.equal(mock.audioEl.muted, true);
-    assert.equal(playbackVol, 0);
-
-    rawState.item = { uri: "spotify:track:999", name: "Normal Song", type: "track", metadata: {} };
-    const rMusic = ctrl.evaluateAds(true);
-    assert.equal(rMusic.inAd, false);
-    assert.equal(rMusic.adMutedInPage, false);
-    assert.equal(mock.audioEl.muted, false);
-    assert.equal(playbackVol, 0.85);
-  } finally {
-    globalThis.document = prevDoc;
-  }
-});
 
 test("Spicetify compat proxy blocks AuthorizationAPI, Session, and token methods", () => {
   const prevDoc = globalThis.document;
@@ -163,7 +25,7 @@ test("Spicetify compat proxy blocks AuthorizationAPI, Session, and token methods
   const prevXhr = globalThis.XMLHttpRequest;
   const mock = makeMinimalDocument();
   const lsStore = new Map();
-  globalThis.document = mock.doc;
+  globalThis.document = mock;
   globalThis.XMLHttpRequest = class {};
   globalThis.localStorage = {
     getItem: (k) => (lsStore.has(k) ? lsStore.get(k) : null),

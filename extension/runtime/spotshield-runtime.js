@@ -10,8 +10,7 @@
 
   const VERSION = "3.0.0";
   const Compat = root.SpotShieldCompat;
-  const PlaybackMod = root.SpotShieldPlayback;
-  if (!Compat || !PlaybackMod) return;
+  if (!Compat) return;
 
   const state = {
     payload: null,
@@ -73,7 +72,8 @@
 
   // ------------------------------------------------------------------ Style manager
   const sheets = {};
-  const SHEET_ORDER = ["responsive", "adhide", "colors", "theme", "hotfix", "snippets", "custom", "ui"];
+  const lastCss = {};
+  const SHEET_ORDER = ["responsive", "colors", "theme", "hotfix", "snippets", "custom", "ui"];
   const supportsAdopted = typeof Document !== "undefined" && "adoptedStyleSheets" in Document.prototype && "replaceSync" in CSSStyleSheet.prototype;
   let importStyleEl = null;
   const importsBySlot = {};
@@ -95,7 +95,10 @@
   }
 
   function setSheet(slot, css) {
-    const { imports, rest } = splitImports(css);
+    const val = String(css || "");
+    if (lastCss[slot] === val) return;
+    lastCss[slot] = val;
+    const { imports, rest } = splitImports(val);
     importsBySlot[slot] = imports;
     whenHead(() => {
       const allImports = SHEET_ORDER.flatMap((s) => importsBySlot[s] || []).join("\n");
@@ -405,102 +408,15 @@
   function ensureViewportMeta(enableMobile) {
     whenHead(() => {
       let meta = document.querySelector('meta[name="viewport"]');
-      if (enableMobile) {
-        if (!meta) {
-          meta = document.createElement("meta");
-          meta.name = "viewport";
-          document.head.prepend(meta);
-        }
-        const desired = "width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover";
-        if (meta.getAttribute("content") !== desired) meta.setAttribute("content", desired);
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.name = "viewport";
+        document.head.prepend(meta);
       }
-    });
-  }
-
-  let mobileNavEl = null;
-  let drawerBackdropEl = null;
-  function setLibraryDrawer(open) {
-    document.documentElement.classList.toggle("spotshield-drawer-open", !!open);
-  }
-  function navigateSpotify(route, selector) {
-    setLibraryDrawer(false);
-    const hist = window.Spicetify && window.Spicetify.Platform && window.Spicetify.Platform.History;
-    if (hist && typeof hist.push === "function") {
-      try { hist.push(route); return; } catch {}
-    }
-    const target = selector && document.querySelector(selector);
-    if (target) { target.click(); return; }
-    try { history.pushState({}, "", route); dispatchEvent(new PopStateEvent("popstate")); } catch { location.assign(route); }
-  }
-  function syncMobileNavigation(enableMobile, safeMode) {
-    document.documentElement.classList.toggle("spotshield-mobile-view", !!enableMobile);
-    if (!enableMobile) {
-      setLibraryDrawer(false);
-      if (mobileNavEl) { mobileNavEl.remove(); mobileNavEl = null; }
-      if (drawerBackdropEl) { drawerBackdropEl.remove(); drawerBackdropEl = null; }
-      return;
-    }
-    ensureViewportMeta(true);
-    Compat.onReady(() => {
-      if (!drawerBackdropEl || !drawerBackdropEl.isConnected) {
-        drawerBackdropEl = document.createElement("div");
-        drawerBackdropEl.id = "spotshield-drawer-backdrop";
-        drawerBackdropEl.onclick = () => setLibraryDrawer(false);
-        document.body.append(drawerBackdropEl);
-      }
-      if (!mobileNavEl || !mobileNavEl.isConnected) {
-        const nav = document.createElement("nav");
-        nav.id = "spotshield-mobile-nav";
-        nav.setAttribute("aria-label", "Spotify Mobile Navigation");
-        const mkTab = (id, label, pathD, onClick, isSpotShield) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.dataset.tab = id;
-          if (isSpotShield) {
-            btn.dataset.spotshieldOpen = "true";
-            btn.setAttribute("aria-label", safeMode ? "SpotShield (Safe Mode)" : "SpotShield Settings");
-          }
-          btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${pathD}"/></svg><span>${label}</span>`;
-          btn.onclick = onClick;
-          return btn;
-        };
-        nav.append(
-          mkTab("home", "Home", "M12.5 3.247a1 1 0 0 0-1 0L4 7.577V20h4.5v-6a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v6H20V7.577l-7.5-4.33z", () => navigateSpotify("/", '[data-testid="home-button"], a[href="/"]')),
-          mkTab("search", "Search", "M10.533 1.279c-5.18 0-9.407 4.14-9.407 9.279s4.226 9.279 9.407 9.279c2.234 0 4.29-.77 5.907-2.058l4.353 4.353a1 1 0 1 0 1.414-1.414l-4.344-4.344a9.157 9.157 0 0 0 2.077-5.816c0-5.14-4.226-9.28-9.407-9.28zm-7.407 9.279c0-4.006 3.302-7.28 7.407-7.28s7.407 3.274 7.407 7.28-3.302 7.279-7.407 7.279-7.407-3.273-7.407-7.28z", () => {
-            navigateSpotify("/search", 'a[href="/search"]');
-            setTimeout(() => { const inp = document.querySelector('[data-testid="search-input"]'); if (inp) inp.focus(); }, 150);
-          }),
-          mkTab("library", "Library", "M3 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1zM15.5 2.134A1 1 0 0 0 14 3v18a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.464a1 1 0 0 0-.5-.866l-6-3.464zM9 2a1 1 0 0 0-1 1v18a1 1 0 1 0 2 0V3a1 1 0 0 0-1-1z", () => {
-            const sidebar = document.querySelector("#Desktop_LeftSidebar_Id, .Root__nav-bar");
-            if (sidebar) setLibraryDrawer(!document.documentElement.classList.contains("spotshield-drawer-open"));
-            else navigateSpotify("/collection", 'a[href="/collection"]');
-          }),
-          mkTab("liked", "Liked", "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z", () => navigateSpotify("/collection/tracks", 'a[href="/collection/tracks"]')),
-          mkTab("spotshield", "SpotShield", "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1.5 14.5l-3.5-3.5 1.41-1.41L10.5 12.67l5.09-5.09L17 9l-6.5 6.5z", () => {
-            setLibraryDrawer(false);
-            post("openDashboard");
-          }, true)
-        );
-        document.body.append(nav);
-        mobileNavEl = nav;
-      }
-      const leftBar = document.querySelector("#Desktop_LeftSidebar_Id, .Root__nav-bar");
-      if (leftBar && !leftBar.dataset.spotshieldDrawerHooked) {
-        leftBar.dataset.spotshieldDrawerHooked = "1";
-        leftBar.addEventListener("click", (e) => {
-          if (e.target && e.target.closest("a[href], [role='row'], [data-testid='rootlist-item']")) {
-            setTimeout(() => setLibraryDrawer(false), 120);
-          }
-        });
-      }
-      const p = location.pathname || "/";
-      mobileNavEl.querySelectorAll("button[data-tab]").forEach((b) => {
-        const t = b.dataset.tab;
-        const active = (t === "home" && p === "/") ||
-          (t === "search" && p.startsWith("/search")) ||
-          (t === "liked" && p.startsWith("/collection/tracks"));
-        if (b.classList.contains("active") !== !!active) b.classList.toggle("active", !!active);
-      });
+      const desired = enableMobile
+        ? "width=600, viewport-fit=cover"
+        : "width=device-width, initial-scale=1, viewport-fit=cover";
+      if (meta.getAttribute("content") !== desired) meta.setAttribute("content", desired);
     });
   }
 
@@ -518,7 +434,6 @@
     });
   }
 
-  const playbackController = PlaybackMod.createWebPlayerController(state, compat, post);
   let lastScriptsKey = null;
   let lastLooksKey = null;
 
@@ -531,14 +446,14 @@
     const safeMode = !!payload.safeMode;
     const on = payload.enabled !== false && !safeMode;
     const pb = payload.playback || {};
-    const mobileView = pb.mobileResponsiveLayout !== false && pb.userAgentMode !== "desktop";
+    const mobileView = pb.mobileResponsiveLayout !== false && pb.userAgentMode === "mobile_view";
     document.documentElement.classList.toggle("spectra", on);
     document.documentElement.classList.toggle("spotshield", on);
     document.documentElement.dataset.spectraTheme = on && payload.themeName ? payload.themeName : "";
 
+    ensureViewportMeta(mobileView);
     setSheet("ui", UI_CSS);
-    setSheet("responsive", mobileView ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
-    setSheet("adhide", !safeMode && pb.hideAdBanners !== false ? AD_HIDE_CSS : "");
+    setSheet("responsive", pb.mobileResponsiveLayout !== false ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
     setSheet("colors", on ? payload.colorsCSS || "" : "");
     setSheet("theme", on ? mapThemeCSS(payload.themeCSS) : "");
     setSheet("hotfix", on ? mapThemeCSS(payload.hotfixCSS || "") : "");
@@ -567,7 +482,6 @@
       }
       Compat.onReady(() => {
         try { ensureTopbarButton(payload.topbarButton !== false, safeMode); } catch {}
-        try { syncMobileNavigation(mobileView, safeMode); } catch {}
         if (safeMode) {
           compat.showNotification("SpotShield Safe Mode is active (extensions & themes disabled).", false, 5000);
         } else if (scripts.length) {
@@ -575,10 +489,7 @@
         }
       });
     } else {
-      Compat.onReady(() => {
-        ensureTopbarButton(payload.topbarButton !== false, safeMode);
-        syncMobileNavigation(mobileView, safeMode);
-      });
+      Compat.onReady(() => { ensureTopbarButton(payload.topbarButton !== false, safeMode); });
       Compat.onReady(() => {
         const existing = document.getElementById("spectra-reload-toast");
         if (key === lastScriptsKey) { if (existing) existing.remove(); return; }
@@ -586,13 +497,9 @@
         compat.showNotification("Extension or Safe Mode changes take effect after reloading Spotify.", false, 0, { label: "Reload", onClick: () => location.reload(), id: "spectra-reload-toast" });
       });
     }
-    watchDOM(() => {
-      compat.mountButtons();
-      const curPb = state.payload && state.payload.playback;
-      if (curPb && curPb.mobileResponsiveLayout !== false && curPb.userAgentMode !== "desktop") {
-        syncMobileNavigation(true, !!(state.payload && state.payload.safeMode));
-      }
-    });
+    if (compat.topbarButtons.length || compat.playbarButtons.length || payload.topbarButton !== false) {
+      watchDOM(compat.mountButtons);
+    }
   }
 
   function diagnostics() {
@@ -617,7 +524,6 @@
     state,
     recolorCSS,
     mapThemeCSS,
-    playback: playbackController,
     diagnostics,
   };
   root.__spectra = root.__spotshield;

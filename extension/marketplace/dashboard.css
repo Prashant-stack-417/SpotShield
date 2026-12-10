@@ -217,16 +217,20 @@ textarea.input { width: 100%; height: auto; min-height: 160px; padding: 10px 12p
 
 @media (max-width: 860px) {
   .app { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: sticky; top: 0; z-index: 20; height: auto; flex-direction: row; align-items: center; gap: 8px; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--border); }
-  .brand-name, .brand-ver, .nav-label, .master small { display: none; }
+  .sidebar { position: sticky; top: 0; z-index: 20; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px 6px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .brand-ver, .nav-label, .master small { display: none; }
   .brand { padding: 0; }
-  .nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 4px; flex: 1; min-width: 0; }
-  .nav button { height: 34px; padding: 0 10px; font-size: 13px; }
-  .sidebar-foot { margin: 0 0 0 auto; padding: 0; border: 0; flex-direction: row; align-items: center; }
+  .nav { order: 3; flex: 1 0 100%; width: 100%; flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
+  .nav button { height: 34px; padding: 0 10px; font-size: 13px; flex: none; }
+  .sidebar-foot { margin: 0 0 0 auto; padding: 0; border: 0; flex-direction: row; align-items: center; gap: 6px; }
+  .sidebar-foot .btn { height: 30px; padding: 0 10px; width: auto; }
+  .master { padding: 4px 6px; }
   .master > span { display: none; }
+  .main { padding: 14px 12px 64px; }
   .colors-layout { grid-template-columns: 1fr; }
   .now { grid-template-columns: 1fr; }
   .setting { flex-wrap: wrap; }
+  .pal { grid-template-columns: 26px minmax(0, 1fr) 76px 26px; padding: 4px 10px; }
 }
 @media (max-width: 520px) {
   .grid, .grid.compact { grid-template-columns: 1fr 1fr; gap: 12px; }

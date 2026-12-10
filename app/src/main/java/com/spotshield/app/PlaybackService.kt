@@ -12,10 +12,9 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioAttributes
+import android.graphics.drawable.Icon
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -30,11 +29,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Keeps SpotShield Web alive in the background ("mediaPlayback" foreground service) and
- * integrates Android MediaSession lock-screen/Bluetooth AVRCP controls, public AudioManager
- * focus handling, noisy-audio disconnect pauses, and headphone reconnect resumption.
+ * Lightweight background "mediaPlayback" foreground service providing lock-screen and
+ * Bluetooth AVRCP controls via MediaSession without interfering with Chromium WebView AudioFocus.
  */
-class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
+class PlaybackService : Service() {
 
     data class Track(
         val title: String = "",
@@ -42,7 +40,6 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
         val album: String = "",
         val artUrl: String = "",
         val playing: Boolean = false,
-        val inAd: Boolean = false,
         val durationMs: Long = 0L,
         val positionMs: Long = 0L
     )
@@ -50,9 +47,6 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var audioManager: AudioManager
     private var mediaSession: MediaSession? = null
-    private var audioFocusRequest: AudioFocusRequest? = null
-    private var pausedForTransientFocusLoss = false
-    private var hasAudioFocus = false
     private var isForeground = false
     private var cachedArtUrl: String = ""
     private var cachedArtBitmap: Bitmap? = null
@@ -62,7 +56,6 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY == intent?.action) {
                 val cfg = SpotShieldStore.get(this@PlaybackService).readPlaybackConfig()
                 if (cfg.pauseOnNoisyAudio && isPlaying()) {
-                    Log.i(TAG, "Audio becoming noisy; pausing playback")
                     PlayerHost.control("pause")
                 }
             }
@@ -72,13 +65,10 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
             val devices = addedDevices ?: return
-            val hasExternalOut = devices.any { dev ->
-                dev.isSink && isExternalOutputDevice(dev.type)
-            }
+            val hasExternalOut = devices.any { dev -> dev.isSink && isExternalOutputDevice(dev.type) }
             if (!hasExternalOut) return
             val cfg = SpotShieldStore.get(this@PlaybackService).readPlaybackConfig()
             if (cfg.resumeOnHeadphones && currentTrack?.playing == false && PlayerHost.hasActiveHost()) {
-                Log.i(TAG, "Headphones/Bluetooth output connected; resuming playback")
                 PlayerHost.control("play")
             }
         }
@@ -102,32 +92,12 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
 
         mediaSession = MediaSession(this, "SpotShieldWeb").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() {
-                    pausedForTransientFocusLoss = false
-                    PlayerHost.control("play")
-                }
-
-                override fun onPause() {
-                    pausedForTransientFocusLoss = false
-                    PlayerHost.control("pause")
-                }
-
-                override fun onStop() {
-                    pausedForTransientFocusLoss = false
-                    PlayerHost.control("pause")
-                }
-
-                override fun onSkipToNext() {
-                    PlayerHost.control("next")
-                }
-
-                override fun onSkipToPrevious() {
-                    PlayerHost.control("prev")
-                }
-
-                override fun onSeekTo(pos: Long) {
-                    PlayerHost.control("seek:$pos")
-                }
+                override fun onPlay() { PlayerHost.control("play") }
+                override fun onPause() { PlayerHost.control("pause") }
+                override fun onStop() { PlayerHost.control("pause") }
+                override fun onSkipToNext() { PlayerHost.control("next") }
+                override fun onSkipToPrevious() { PlayerHost.control("prev") }
+                override fun onSeekTo(pos: Long) { PlayerHost.control("seek:$pos") }
             })
             isActive = true
         }
@@ -154,53 +124,9 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
         return START_NOT_STICKY
     }
 
-    override fun onAudioFocusChange(focusChange: Int) {
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                hasAudioFocus = false
-                pausedForTransientFocusLoss = false
-                if (isPlaying()) PlayerHost.control("pause")
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                if (isPlaying()) {
-                    pausedForTransientFocusLoss = true
-                    PlayerHost.control("pause")
-                }
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                hasAudioFocus = true
-                if (pausedForTransientFocusLoss) {
-                    pausedForTransientFocusLoss = false
-                    PlayerHost.control("play")
-                }
-            }
-        }
-    }
-
-    private fun ensureAudioFocus(playing: Boolean) {
-        if (playing && !hasAudioFocus) {
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attrs)
-                .setWillPauseWhenDucked(false)
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(this, main)
-                .build()
-            audioFocusRequest = req
-            hasAudioFocus = audioManager.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        } else if (!playing && hasAudioFocus) {
-            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-            hasAudioFocus = false
-        }
-    }
-
     private fun render() {
         val session = mediaSession ?: return
         val t = currentTrack ?: Track()
-        ensureAudioFocus(t.playing)
         if (t.artUrl.isNotEmpty() && t.artUrl != cachedArtUrl) {
             fetchAlbumArt(t.artUrl)
         }
@@ -224,15 +150,9 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
                 .build()
         )
 
+        val titleText = t.title.ifEmpty { getString(R.string.app_name) }
         val meta = MediaMetadata.Builder()
-            .putString(
-                MediaMetadata.METADATA_KEY_TITLE,
-                when {
-                    t.inAd -> "Advertisement (Muted by SpotShield)"
-                    t.title.isNotEmpty() -> t.title
-                    else -> getString(R.string.app_name)
-                }
-            )
+            .putString(MediaMetadata.METADATA_KEY_TITLE, titleText)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, t.artist)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, t.album)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, t.durationMs)
@@ -247,12 +167,12 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
         )
 
         val prevAction = Notification.Action.Builder(
-            android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_previous),
+            Icon.createWithResource(this, android.R.drawable.ic_media_previous),
             getString(R.string.action_prev),
             serviceActionIntent(ACTION_PREV, 1)
         ).build()
         val toggleAction = Notification.Action.Builder(
-            android.graphics.drawable.Icon.createWithResource(
+            Icon.createWithResource(
                 this,
                 if (t.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
             ),
@@ -260,16 +180,10 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
             serviceActionIntent(ACTION_TOGGLE, 2)
         ).build()
         val nextAction = Notification.Action.Builder(
-            android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_next),
+            Icon.createWithResource(this, android.R.drawable.ic_media_next),
             getString(R.string.action_next),
             serviceActionIntent(ACTION_NEXT, 3)
         ).build()
-
-        val titleText = when {
-            t.inAd -> "Advertisement · Muted"
-            t.title.isNotEmpty() -> t.title
-            else -> getString(R.string.app_name)
-        }
 
         val notif = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_spotshield)
@@ -336,13 +250,18 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
                     val decoded = BitmapFactory.decodeStream(input)
                     if (decoded != null) {
                         bmp = if (decoded.width > 512 || decoded.height > 512) {
-                            Bitmap.createScaledBitmap(decoded, 512, (512f * decoded.height / decoded.width).toInt().coerceAtLeast(1), true)
+                            Bitmap.createScaledBitmap(
+                                decoded,
+                                512,
+                                (512f * decoded.height / decoded.width).toInt().coerceAtLeast(1),
+                                true
+                            )
                         } else {
                             decoded
                         }
                     }
                 }
-            } catch (ignored: Exception) {
+            } catch (_: Exception) {
                 bmp = null
             } finally {
                 conn?.disconnect()
@@ -363,7 +282,6 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
         } catch (_: IllegalArgumentException) {
         }
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
-        audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
         mediaSession?.release()
         mediaSession = null
         super.onDestroy()
@@ -388,6 +306,15 @@ class PlaybackService : Service(), AudioManager.OnAudioFocusChangeListener {
         fun isPlaying(): Boolean = currentTrack?.playing == true
 
         fun update(context: Context, track: Track) {
+            val prev = currentTrack
+            if (prev != null &&
+                prev.title == track.title &&
+                prev.artist == track.artist &&
+                prev.artUrl == track.artUrl &&
+                prev.playing == track.playing
+            ) {
+                return
+            }
             currentTrack = track
             val svc = instance
             if (svc != null) {

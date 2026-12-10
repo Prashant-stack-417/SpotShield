@@ -13,7 +13,6 @@
 
   let S = Core.normalizeState(null);
   let lastWritten = null;
-  let playbackTimer = null;
   const hooks = {};
   const viewHooks = {};
   const renderers = [];
@@ -164,89 +163,6 @@
     if (!q) return list;
     return list.filter((i) => [i.name, i.title, i.description, ...(i.authors || []).map((a) => a.name)].join(" ").toLowerCase().includes(q));
   }
-
-  // ------------------------------------------------------------------ PLAYBACK & ADS
-  let latestPlayback = null;
-
-  async function runPlayerCmd(cmd) {
-    const res = await api.runtime.sendMessage({ type: "playerCommand", command: cmd }).catch(() => ({ ok: false, reason: "Player unavailable" }));
-    if (res && res.reason) toast(res.reason, !res.ok);
-    await refreshPlayback();
-  }
-
-  async function refreshPlayback() {
-    const snap = await api.runtime.sendMessage({ type: "getPlaybackSnapshot" }).catch(() => null);
-    if (!snap) return;
-    latestPlayback = snap;
-    renderPlayback(snap);
-  }
-
-  function capBadge(status) {
-    const cls = status === "SUPPORTED" ? "live" : status === "BLOCKED_DURING_AD" ? "warn" : "bad";
-    const label = status === "SUPPORTED" ? "Supported"
-      : status === "BLOCKED_DURING_AD" ? "Blocked during ad"
-      : status === "PREMIUM_RESTRICTED" ? "Unsupported / Restricted by Spotify"
-      : status === "NO_ACTIVE_SESSION" ? "No active playback"
-      : "Unavailable";
-    return h("span", { class: "state " + cls }, label);
-  }
-
-  function renderPlayback(snap) {
-    const np = $("#pb-now-playing");
-    if (!snap || !snap.hasSession) {
-      np.textContent = "No active Spotify Web Player session yet. Sign in and play a playlist in the Player tab.";
-    } else {
-      const stateTag = snap.inAd ? "AD" : snap.playing ? "Playing" : "Paused";
-      const repeatLabel = snap.repeat === 2 ? "Repeat One" : snap.repeat === 1 ? "Repeat All" : "Repeat Off";
-      const shuffleLabel = snap.smartShuffle ? "Smart Shuffle ON" : snap.shuffle ? "Shuffle ON" : "Shuffle OFF";
-      np.textContent = `[${stateTag}] ${snap.title || "Unknown"}${snap.artist ? " — " + snap.artist : ""} · ${shuffleLabel} · ${repeatLabel}`;
-    }
-    $("#pb-ad-count").textContent = `${snap.adsDetectedCount || 0} ads muted`;
-
-    const caps = snap.capabilities || {};
-    const rows = [
-      ["Play / Pause", caps.playPause || "NO_ACTIVE_SESSION"],
-      ["Skip Next", caps.skipNext || "NO_ACTIVE_SESSION"],
-      ["Skip Previous", caps.skipPrevious || "NO_ACTIVE_SESSION"],
-      ["Shuffle ON / OFF", caps.shuffleControl || "NO_ACTIVE_SESSION"],
-      ["Sequential Playlist Playback", caps.sequentialPlayback || "NO_ACTIVE_SESSION"],
-      ["Repeat OFF / ALL / ONE", caps.repeatControl || "NO_ACTIVE_SESSION"],
-      ["Live Queue Read", caps.queueRead || "NO_ACTIVE_SESSION"],
-      ["Queue Modify / Reorder", caps.queueReorderOrEdit || "NO_ACTIVE_SESSION"],
-    ];
-    $("#pb-capabilities").replaceChildren(...rows.map(([label, st]) => h("div", { class: "cap-row" }, h("span", {}, label), capBadge(st))));
-
-    $("#cmd-shuffle-off").disabled = caps.shuffleControl !== "SUPPORTED";
-    $("#cmd-shuffle-on").disabled = caps.shuffleControl !== "SUPPORTED";
-    $("#cmd-disable-smart").disabled = !snap.smartShuffle || caps.shuffleControl !== "SUPPORTED";
-    $("#cmd-repeat-cycle").disabled = caps.repeatControl !== "SUPPORTED";
-    $("#cmd-next").disabled = caps.skipNext !== "SUPPORTED";
-    $("#cmd-prev").disabled = caps.skipPrevious !== "SUPPORTED";
-
-    $("#pb-order-pattern").textContent = snap.orderPattern || "INSUFFICIENT_DATA";
-    const obs = Array.isArray(snap.observedTracks) ? snap.observedTracks : [];
-    $("#pb-observed-list").textContent = obs.length
-      ? obs.map((t, i) => `${i + 1}. ${t.label} (${t.smartShuffleEnabled ? "SmartShuffle" : t.shuffleEnabled ? "Shuffle=ON" : "Shuffle=OFF"})`).join("\n")
-      : "Play tracks in a playlist to verify actual playback order.";
-
-    const q = Array.isArray(snap.queue) ? snap.queue : [];
-    $("#pb-queue-count").textContent = `${q.length} items`;
-    $("#pb-queue-list").replaceChildren(...(q.length
-      ? q.map((it, idx) => h("div", { class: "small muted" }, `${idx + 1}. ${it.title || "Track"}${it.artist ? " — " + it.artist : ""}${it.isExplicitlyQueued ? " [Queued]" : ""}`))
-      : [h("div", { class: "muted small" }, "Queue is empty or not exposed by Spotify Web Player in this session.")]));
-  }
-
-  $("#refresh-playback").onclick = refreshPlayback;
-  $("#cmd-prev").onclick = () => runPlayerCmd({ action: "prev" });
-  $("#cmd-toggle").onclick = () => runPlayerCmd({ action: "toggle" });
-  $("#cmd-next").onclick = () => runPlayerCmd({ action: "next" });
-  $("#cmd-shuffle-off").onclick = () => runPlayerCmd({ action: "setShuffle", value: false });
-  $("#cmd-shuffle-on").onclick = () => runPlayerCmd({ action: "setShuffle", value: true });
-  $("#cmd-disable-smart").onclick = () => runPlayerCmd({ action: "disableSmartShuffle" });
-  $("#cmd-repeat-cycle").onclick = () => {
-    const cur = latestPlayback ? latestPlayback.repeat || 0 : 0;
-    runPlayerCmd({ action: "setRepeat", value: (cur + 1) % 3 });
-  };
 
   // ------------------------------------------------------------------ THEMES
   const themeList = { official: [], community: [], page: 0, total: 0, loading: false };
@@ -753,8 +669,6 @@
     if (!$(`.view[data-view="${name}"]`)) name = "playback";
     $$(".nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
     $$(".view").forEach((v) => v.classList.toggle("active", v.dataset.view === name));
-    clearInterval(playbackTimer);
-    if (name === "playback") { refreshPlayback(); playbackTimer = setInterval(refreshPlayback, 1500); }
     if (name === "themes" && !loaded.themes) { loaded.themes = 1; loadOfficialThemes(); loadCommunityThemes(); }
     if (name === "extensions" && !loaded.ext) { loaded.ext = 1; loadExtensions(); }
     if (name === "snippets" && !loaded.snip) { loaded.snip = 1; loadSnippets(); }
@@ -791,6 +705,7 @@
     renderAll();
     const info = await api.runtime.sendMessage({ type: "appInfo" }).catch(() => null);
     if (info && info.version) $("#brand-ver").textContent = "v" + info.version;
-    switchView((location.hash || "").slice(1) || "playback");
+    const requested = (location.hash || "").slice(1);
+    switchView(requested && $(`.view[data-view="${requested}"]`) ? requested : "themes");
   })();
 })();
