@@ -50,6 +50,8 @@ test("compilePayload enforces Safe Mode and explicit extension consent", () => {
 
   const payload = Core.compilePayload(rawState, null, { platform: "android" });
   assert.equal(payload.safeMode, false);
+  assert.equal(payload.playback.mobileResponsiveLayout, true);
+  assert.equal(payload.playback.userAgentMode, "mobile_view");
   assert.equal(payload.scripts.length, 1);
   assert.equal(payload.scripts[0].id, "ext-consented");
   assert.ok(payload.colorsCSS.includes("--spice-button: #1ed760"));

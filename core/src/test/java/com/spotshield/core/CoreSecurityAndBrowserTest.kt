@@ -43,6 +43,13 @@ class CoreSecurityAndBrowserTest {
         val ua = WebViewPolicy.desktopChromeUserAgent("Mozilla/5.0 (Linux; Android 15) Chrome/131.0.6778.39 Mobile")
         assertTrue(ua.contains("Windows NT 10.0"))
         assertTrue(ua.contains("Chrome/131.0.6778.39"))
+
+        val mobileUa = WebViewPolicy.mobileChromeUserAgent("Mozilla/5.0 (Linux; Android 15) Chrome/131.0.6778.39 Mobile")
+        assertTrue(mobileUa.contains("Android"))
+        assertTrue(mobileUa.contains("Mobile Safari"))
+        assertEquals(WebViewPolicy.UserAgentMode.MOBILE_VIEW, WebViewPolicy.UserAgentMode.fromKey(null))
+        assertEquals(ua, WebViewPolicy.resolveUserAgent(WebViewPolicy.UserAgentMode.MOBILE_VIEW, "Chrome/131.0.6778.39"))
+        assertEquals(mobileUa, WebViewPolicy.resolveUserAgent(WebViewPolicy.UserAgentMode.NATIVE_MOBILE_UA, "Chrome/131.0.6778.39"))
     }
 
     @Test

@@ -237,7 +237,8 @@
             <label class="setting"><div><strong>Spicetify Class Compatibility</strong><small>Map readable Spicetify classes onto Spotify's hashed CSS modules.</small></div><input type="checkbox" class="switch" data-opt="classCompat"></label>
             <label class="setting"><div><strong>Spicetify Extension API</strong><small>Provide isolated <code>window.Spicetify</code> APIs for extensions.</small></div><input type="checkbox" class="switch" data-opt="shim"></label>
             <label class="setting"><div><strong>Topbar Shield Button</strong><small>Show the SpotShield menu button inside Spotify's top navigation bar.</small></div><input type="checkbox" class="switch" data-opt="topbarButton"></label>
-            <label class="setting"><div><strong>Mobile-Responsive WebView Layout</strong><small>Adapt Spotify Web Player spacing for narrow portrait phone screens (OnePlus 11).</small></div><input type="checkbox" class="switch" data-pb="mobileResponsiveLayout"></label>
+            <label class="setting"><div><strong>Mobile View Layout (Recommended)</strong><small>Transform Spotify Web Player into a portrait phone interface with slide-out Library drawer and bottom tabs.</small></div><input type="checkbox" class="switch" data-pb="mobileResponsiveLayout"></label>
+            <div class="setting"><div><strong>WebView Engine / Viewport Mode</strong><small>Mobile View keeps desktop Chrome playback capabilities while adapting UI to phone width; Native Mobile UA may limit web streaming.</small></div><select id="ua-mode" class="input" aria-label="WebView Engine Mode"><option value="mobile_view">Mobile View (Full Stream)</option><option value="desktop">Desktop Wide View</option><option value="native_mobile_ua">Native Mobile UA (Experimental)</option></select></div>
           </div>
         </div>
 

@@ -77,6 +77,8 @@ class PlayerHost private constructor(activity: Activity) {
 
     private var ui: Ui? = null
     private val web: WebView = WebView(contextWrapper)
+    private var defaultWebViewUa: String = ""
+    private var currentUaMode: WebViewPolicy.UserAgentMode = WebViewPolicy.UserAgentMode.MOBILE_VIEW
 
     @Volatile
     private var latestSnapshot: PlaybackCapabilities.SessionSnapshot = PlaybackCapabilities.SessionSnapshot()
@@ -108,6 +110,9 @@ class PlayerHost private constructor(activity: Activity) {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = false
+        settings.textZoom = 100
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
@@ -115,7 +120,9 @@ class PlayerHost private constructor(activity: Activity) {
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.allowFileAccess = false
         settings.allowContentAccess = false
-        settings.userAgentString = WebViewPolicy.desktopChromeUserAgent(settings.userAgentString)
+        defaultWebViewUa = settings.userAgentString
+        currentUaMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
+        settings.userAgentString = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
 
         web.setBackgroundColor(Color.BLACK)
         web.addJavascriptInterface(Bridge(), "SpotShieldAndroid")
@@ -200,7 +207,14 @@ class PlayerHost private constructor(activity: Activity) {
     }
 
     fun reload() {
-        main.post { web.reload() }
+        main.post {
+            val nextMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
+            if (nextMode != currentUaMode) {
+                currentUaMode = nextMode
+                web.settings.userAgentString = WebViewPolicy.resolveUserAgent(nextMode, defaultWebViewUa)
+            }
+            web.reload()
+        }
     }
 
     fun goBack(): Boolean {

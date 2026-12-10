@@ -141,7 +141,9 @@ class SpotShieldStore private constructor(context: Context) {
                 systemStreamFallback = pb.optBoolean("systemStreamFallback", true),
                 backgroundPlayback = pb.optBoolean("backgroundPlayback", true),
                 pauseOnNoisyAudio = pb.optBoolean("pauseOnNoisyAudio", true),
-                resumeOnHeadphones = pb.optBoolean("resumeOnHeadphones", false)
+                resumeOnHeadphones = pb.optBoolean("resumeOnHeadphones", false),
+                mobileResponsiveLayout = pb.optBoolean("mobileResponsiveLayout", true),
+                userAgentMode = pb.optString("userAgentMode", "mobile_view")
             )
         }
     }
@@ -151,7 +153,9 @@ class SpotShieldStore private constructor(context: Context) {
         val systemStreamFallback: Boolean = true,
         val backgroundPlayback: Boolean = true,
         val pauseOnNoisyAudio: Boolean = true,
-        val resumeOnHeadphones: Boolean = false
+        val resumeOnHeadphones: Boolean = false,
+        val mobileResponsiveLayout: Boolean = true,
+        val userAgentMode: String = "mobile_view"
     )
 
     private class PrefsVolumeStore(

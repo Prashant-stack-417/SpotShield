@@ -161,6 +161,9 @@ class MainActivity : Activity(), PlayerHost.Ui {
         val settings = web.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = false
+        settings.textZoom = 100
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.allowFileAccess = false
         settings.allowContentAccess = false

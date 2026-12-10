@@ -150,6 +150,7 @@
       pauseOnNoisyAudio: true,
       resumeOnHeadphones: false,
       mobileResponsiveLayout: true,
+      userAgentMode: "mobile_view",
     },
     safety: {
       safeMode: false,

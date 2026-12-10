@@ -672,6 +672,8 @@
   function renderSettings() {
     $$("[data-opt]").forEach((i) => { i.checked = !!S.options[i.dataset.opt]; });
     $$("[data-pb]").forEach((i) => { i.checked = !!(S.playback && S.playback[i.dataset.pb]); });
+    const uaSel = $("#ua-mode");
+    if (uaSel) uaSel.value = (S.playback && S.playback.userAgentMode) || "mobile_view";
     $("#safe-mode-switch").checked = !!(S.safety && S.safety.safeMode);
     $("#safe-mode-banner").hidden = !(S.safety && S.safety.safeMode);
     $("#gh-token").value = S.options.githubToken || "";
@@ -683,6 +685,12 @@
 
   $$("[data-opt]").forEach((i) => i.addEventListener("change", async () => { S.options[i.dataset.opt] = i.checked; await save(); toast("Saved"); }));
   $$("[data-pb]").forEach((i) => i.addEventListener("change", async () => { S.playback[i.dataset.pb] = i.checked; await save(); toast("Playback preference saved"); }));
+  $("#ua-mode")?.addEventListener("change", async (e) => {
+    S.playback.userAgentMode = e.target.value;
+    await save();
+    await api.runtime.sendMessage({ type: "reloadSpotifyTabs" }).catch(() => {});
+    toast("WebView mode updated — reloading Spotify player");
+  });
   $("#safe-mode-switch").addEventListener("change", async (e) => {
     S.safety.safeMode = e.target.checked;
     await save(); renderSettings();

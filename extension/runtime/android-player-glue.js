@@ -76,8 +76,10 @@
 
   let lastButton = null, misses = 0;
   setInterval(() => {
-    const btn = document.querySelector('#spectra-topbar button[aria-label^="SpotShield"]');
-    misses = visible(btn) ? 0 : misses + 1;
+    const mobileBtn = document.querySelector('#spotshield-mobile-nav button[data-spotshield-open="true"]');
+    const topBtn = document.querySelector('#spectra-topbar button[aria-label^="SpotShield"]');
+    const shown = visible(mobileBtn) || visible(topBtn);
+    misses = shown ? 0 : misses + 1;
     const present = misses < 2;
     if (present !== lastButton) { lastButton = present; send({ type: "chrome", spectraButton: present }); }
   }, 1500);

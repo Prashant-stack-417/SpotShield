@@ -72,6 +72,17 @@ object WebViewPolicy {
         return normalized
     }
 
+    enum class UserAgentMode(val key: String) {
+        MOBILE_VIEW("mobile_view"),
+        DESKTOP_VIEW("desktop"),
+        NATIVE_MOBILE_UA("native_mobile_ua");
+
+        companion object {
+            fun fromKey(raw: String?): UserAgentMode =
+                entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: MOBILE_VIEW
+        }
+    }
+
     /**
      * Spotify only serves the full web player (with library, desktop playback controls,
      * CSS variables, and React Platform APIs) to desktop Chrome user agents.
@@ -81,5 +92,17 @@ object WebViewPolicy {
         val version = match?.groupValues?.getOrNull(1) ?: "130.0.0.0"
         return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/$version Safari/537.36"
+    }
+
+    fun mobileChromeUserAgent(webViewUa: String?): String {
+        val match = CHROME_VERSION_RE.find(webViewUa.orEmpty())
+        val version = match?.groupValues?.getOrNull(1) ?: "130.0.0.0"
+        return "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/$version Mobile Safari/537.36"
+    }
+
+    fun resolveUserAgent(mode: UserAgentMode, webViewUa: String?): String = when (mode) {
+        UserAgentMode.NATIVE_MOBILE_UA -> mobileChromeUserAgent(webViewUa)
+        UserAgentMode.MOBILE_VIEW, UserAgentMode.DESKTOP_VIEW -> desktopChromeUserAgent(webViewUa)
     }
 }
