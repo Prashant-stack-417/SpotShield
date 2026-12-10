@@ -13,6 +13,7 @@ object BridgeSecurityPolicy {
         "track",
         "playbackState",
         "adState",
+        "overlayState",
         "chrome",
         "openDashboard",
         "extensionError",

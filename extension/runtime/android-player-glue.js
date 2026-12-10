@@ -24,9 +24,14 @@
     } catch {}
   };
 
+  // Native WebView messages have no web sender origin. Bind each transfer to
+  // the exact player document and a fresh, single-use native challenge.
+  let expectedChannel = null;
+  window.__spotshieldExpectChannel = token => { expectedChannel = token; };
   window.addEventListener("message", (ev) => {
-    if (ev.origin !== "https://open.spotify.com") return;
-    if (ev.data === "__spotshield_channel__" && ev.ports && ev.ports[0]) {
+    if (location.origin !== "https://open.spotify.com" || window !== top) return;
+    if (expectedChannel && ev.data === expectedChannel && ev.ports?.[0]) {
+      expectedChannel = null;
       if (bridgePort) try { bridgePort.close(); } catch {}
       bridgePort = ev.ports[0];
       bridgePort.onmessage = (mEv) => {
@@ -116,6 +121,15 @@
         window.__spotshield?.openLikedSongs?.();
         return;
       }
+      if (action === "cmd-close-overlay") {
+        window.__spotshield?.mobileUI?.closeTopOverlay?.();
+        return;
+      }
+      if (action === "cmd-viewport-sync") {
+        const isMob = window.__spotshield?.isMobileLayout?.() !== false;
+        window.__spotshield?.mobileUI?.sync?.(isMob);
+        return;
+      }
       if (action === "mute-web") {
         controller?.applyWebMute?.(true);
         return;
@@ -146,6 +160,18 @@
         controller.addToQueueVerified(uri).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
         return;
       }
+      const mobile = mobilePlayer();
+      if (mobile && ["play","pause","toggle","next","prev"].includes(action)) {
+        if (action === "next" || action === "prev") {
+          const skip = action === "next" ? byId("npv-skip-forward-button") || byId("control-button-skip-forward") : byId("npv-skip-previous-button") || byId("control-button-skip-back");
+          if (skip && !skip.disabled) skip.click();
+          else window.Spicetify?.Player?.[action === "next" ? "next" : "back"]?.();
+        } else if (action === "toggle" || mobile.playing !== (action === "play")) {
+          mobile.button.click();
+        }
+        setTimeout(pushTrack, 200);
+        return;
+      }
       const S = window.Spicetify;
       if (!S || !S.Player) return;
       switch (action) {
@@ -162,7 +188,42 @@
     } catch {}
   };
 
+  const byId = id => document.querySelector('[data-testid="' + id + '"]');
+  function mobilePlayer() {
+    const desktop = byId("now-playing-widget");
+    const bar = byId("floating-now-playing-bar") || desktop;
+    if (!bar) return null;
+    const full = byId("npv-play-button") || byId("control-button-playpause");
+    const compact = bar.querySelector('[data-test-id="play-pause-button"]');
+    const button = full || compact;
+    if (!button) return null;
+    const label = button.getAttribute("aria-label");
+    let playing;
+    if (/^(Play|Pause)$/i.test(label || "")) playing = /^pause$/i.test(label);
+    else {
+      // The compact control currently exposes only its play triangle / pause bars.
+      const path = button.querySelector("path")?.getAttribute("d") || "";
+      if (/^M5\.7 3a/i.test(path)) playing = true;
+      else if (/^m7\.05 3\.606/i.test(path)) playing = false;
+      else return null;
+    }
+    return { button, bar, playing, desktop: !!desktop };
+  }
+  function clockMs(value) {
+    return /^\d+(:\d{2})+$/.test(value) ? value.split(":").reduce((v,n) => v*60+Number(n),0)*1000 : 0;
+  }
   function pushTrack() {
+    const mobile = mobilePlayer();
+    if (mobile) {
+      const lines = mobile.bar.innerText.trim().split(/\n+/);
+      const times = mobile.desktop ? [byId("playback-position")?.textContent, byId("playback-duration")?.textContent] : byId("npv-progress-bar-time-labels")?.innerText.trim().split(/\s+/) || [];
+      const info = {type:"track", title:lines[0] || "", artist:lines.slice(1).join(", "),
+        art:mobile.bar.querySelector("img")?.src || "", playing:mobile.playing,
+        duration:clockMs(times[1] || ""), position:clockMs(times[0] || "")};
+      const key = JSON.stringify([info.title,info.artist,info.playing,info.duration]);
+      if (key !== lastTrackKey) { lastTrackKey = key; send(info); refreshPlaybackSoon(); }
+      return;
+    }
     const S = window.Spicetify;
     if (!S || !S.Player) return;
     const d = S.Player.data || {};

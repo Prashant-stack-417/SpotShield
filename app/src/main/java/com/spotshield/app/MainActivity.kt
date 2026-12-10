@@ -7,6 +7,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Insets
 import android.graphics.drawable.GradientDrawable
@@ -123,6 +124,12 @@ class MainActivity : Activity(), PlayerHost.Ui {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        updateFabVisibility()
+        player.onViewportResized()
+    }
+
     override fun onStop() {
         super.onStop()
         player.flushCookies()
@@ -163,7 +170,6 @@ class MainActivity : Activity(), PlayerHost.Ui {
         settings.domStorageEnabled = true
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = false
-        settings.textZoom = 100
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.allowFileAccess = false
         settings.allowContentAccess = false
@@ -378,7 +384,11 @@ class MainActivity : Activity(), PlayerHost.Ui {
                 val msg = JSONObject(msgJson ?: "{}")
                 when (msg.optString("type", "")) {
                     "reloadSpotifyTabs" -> {
-                        main.post { player.reload() }
+                        main.post { player.reload(forceReload = true) }
+                        JSONObject().put("ok", true).toString()
+                    }
+                    "applyLayoutMode" -> {
+                        main.post { player.reload(forceReload = false) }
                         JSONObject().put("ok", true).toString()
                     }
                     "ensureCssMap" -> {

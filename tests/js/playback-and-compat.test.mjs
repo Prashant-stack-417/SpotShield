@@ -6,6 +6,7 @@ const require = createRequire(import.meta.url);
 const Compat = require("../../extension/compatibility/spicetify-api.js");
 const Sandbox = require("../../extension/compatibility/extension-sandbox.js");
 const Controller = require("../../extension/playback/web-player-controller.js");
+const MobileUI = require("../../extension/runtime/mobile-ui.js");
 
 function makeMinimalDocument() {
   return {
@@ -452,6 +453,278 @@ test("PlaybackController honestly verifies Spotify Free shuffle, repeat, queue r
     assert.equal(media.muted, false);
     assert.equal(vol, 0.8);
   } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test("SpotShieldMobileUI manages Library tab, track menu, Queue sheet, capability-gated Now Playing, and Back stack", async () => {
+  const prevDoc = globalThis.document;
+
+  function makeClassList(el) {
+    const set = new Set();
+    return {
+      toggle(c, force) {
+        if (force === undefined) { if (set.has(c)) { set.delete(c); return false; } set.add(c); return true; }
+        if (force) { set.add(c); return true; }
+        set.delete(c);
+        return false;
+      },
+      contains: (c) => set.has(c),
+      add: (c) => set.add(c),
+      remove: (c) => set.delete(c),
+      toArray: () => [...set],
+    };
+  }
+
+  function el(tag, attrs = {}) {
+    const node = {
+      tagName: tag.toUpperCase(),
+      id: attrs.id || "",
+      className: attrs.className || "",
+      dataset: {},
+      style: { setProperty(k, v) { this[k] = v; } },
+      children: [],
+      parentNode: null,
+      attributes: new Map(Object.entries(attrs)),
+      listeners: new Map(),
+      textContent: "",
+      disabled: false,
+      value: "0",
+      max: "100",
+      get isConnected() {
+        let p = this;
+        while (p.parentNode) p = p.parentNode;
+        return p === doc.documentElement;
+      },
+      getAttribute(k) { return k === "id" ? this.id : k === "class" ? this.className : (this.attributes.get(k) ?? null); },
+      setAttribute(k, v) {
+        this.attributes.set(k, String(v));
+        if (k === "id") this.id = String(v);
+        if (k === "class") this.className = String(v);
+      },
+      addEventListener(type, fn) {
+        if (!this.listeners.has(type)) this.listeners.set(type, []);
+        this.listeners.get(type).push(fn);
+      },
+      click() {
+        if (typeof this.onclick === "function") this.onclick({ target: this, stopPropagation() {} });
+        for (const fn of this.listeners.get("click") || []) fn({ target: this, stopPropagation() {} });
+      },
+      append(...kids) {
+        for (const k of kids) {
+          if (typeof k === "string") continue;
+          k.parentNode = this;
+          this.children.push(k);
+        }
+      },
+      prepend(...kids) {
+        for (const k of kids.reverse()) { k.parentNode = this; this.children.unshift(k); }
+      },
+      remove() {
+        if (!this.parentNode) return;
+        this.parentNode.children = this.parentNode.children.filter((x) => x !== this);
+        this.parentNode = null;
+      },
+      set innerHTML(html) {
+        this._innerHTML = html;
+        this.children = [];
+        if (html.includes("ss-np-top")) {
+          const makeBtn = (np, primary) => {
+            const b = el("button", { "data-np": np, className: primary ? "ss-ctrl-btn primary" : "ss-ctrl-btn" });
+            b.dataset.np = np;
+            return b;
+          };
+          this.append(
+            makeBtn("close"), makeBtn("queue"), makeBtn("heart"),
+            makeBtn("shuffle"), makeBtn("prev"), makeBtn("play", true), makeBtn("next"), makeBtn("repeat"),
+            Object.assign(el("img"), { className: "ss-art-img" }),
+            Object.assign(el("h2"), { className: "ss-np-title" }),
+            Object.assign(el("p"), { className: "ss-np-artist" }),
+            Object.assign(el("span"), { className: "ss-np-caps" }),
+            Object.assign(el("span"), { className: "ss-np-cur" }),
+            Object.assign(el("span"), { className: "ss-np-dur" }),
+            Object.assign(el("input"), { className: "ss-np-seek" })
+          );
+        } else if (html.includes("ss-queue-box")) {
+          const strong = el("strong");
+          const small = el("small");
+          const nowmeta = Object.assign(el("div"), { className: "ss-q-nowmeta" });
+          nowmeta.append(strong, small);
+          this.append(
+            Object.assign(el("button"), { className: "ss-q-close" }),
+            Object.assign(el("button"), { className: "ss-q-expand" }),
+            Object.assign(el("img"), { className: "ss-q-art" }),
+            nowmeta,
+            Object.assign(el("button"), { className: "ss-q-play" }),
+            Object.assign(el("div"), { id: "ss-q-cap", className: "ss-q-cap" }),
+            Object.assign(el("div"), { id: "ss-q-list", className: "ss-q-list" })
+          );
+        } else if (html.includes("ss-q-row-text")) {
+          this.append(el("strong"), el("span"));
+        } else if (html.includes("ss-sheet-card")) {
+          const tStrong = el("strong");
+          const tSpan = el("span");
+          const titleDiv = Object.assign(el("div"), { className: "ss-menu-title" });
+          titleDiv.append(tStrong, tSpan);
+          this.append(
+            titleDiv,
+            Object.assign(el("button"), { className: "ss-menu-close" }),
+            Object.assign(el("div"), { className: "ss-menu-actions" })
+          );
+        }
+      },
+      get innerHTML() { return this._innerHTML || ""; },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+      querySelectorAll(sel) {
+        const out = [];
+        const parts = sel.split(",").map((s) => s.trim());
+        const matchSingle = (n, s) => {
+          if (s.startsWith("#")) return n.id === s.slice(1);
+          if (s.startsWith(".")) return n.className.split(/\s+/).includes(s.slice(1));
+          const mAttr = s.match(/^([a-z0-9]*)\[([^=\]]+)(?:="([^"]*)")?\]$/i);
+          if (mAttr) {
+            if (mAttr[1] && n.tagName !== mAttr[1].toUpperCase()) return false;
+            const v = n.getAttribute(mAttr[2]);
+            return mAttr[3] !== undefined ? v === mAttr[3] : v !== null;
+          }
+          if (s.includes("[")) {
+            const tag = s.split("[")[0];
+            if (tag && n.tagName !== tag.toUpperCase()) return false;
+            const attrMatch = s.match(/\[([^=\]*]+)(\*?)="([^"]*)"\]/);
+            if (attrMatch) {
+              const v = String(n.getAttribute(attrMatch[1]) || "");
+              return attrMatch[2] === "*" ? v.includes(attrMatch[3]) : v === attrMatch[3];
+            }
+          }
+          return n.tagName === s.toUpperCase();
+        };
+        const matches = (n, s) => {
+          if (!s.includes(" ")) return matchSingle(n, s);
+          const segs = s.split(/\s+/);
+          if (!matchSingle(n, segs[segs.length - 1])) return false;
+          let cur = n.parentNode;
+          for (let i = segs.length - 2; i >= 0; i--) {
+            while (cur && !matchSingle(cur, segs[i])) cur = cur.parentNode;
+            if (!cur) return false;
+            cur = cur.parentNode;
+          }
+          return true;
+        };
+        const walk = (n) => {
+          for (const c of n.children) {
+            if (parts.some((p) => matches(c, p))) out.push(c);
+            walk(c);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      closest() { return null; },
+    };
+    node.classList = makeClassList(node);
+    return node;
+  }
+
+  const rootEl = el("html");
+  const headEl = el("head");
+  const bodyEl = el("body");
+  rootEl.append(headEl, bodyEl);
+  const trackRow = el("div", { "data-testid": "tracklist-row" });
+  const col2 = el("div", { "aria-colindex": "2" });
+  const titleLink = el("a", { "data-testid": "internal-track-link", href: "/track/abc123" });
+  titleLink.textContent = "Very Long Test Track Title For Mobile";
+  const artistLink = el("a", { href: "/artist/xyz" });
+  artistLink.textContent = "Test Artist";
+  col2.append(titleLink, artistLink);
+  const col5 = el("div", { "aria-colindex": "5" });
+  trackRow.append(col2, col5);
+  bodyEl.append(trackRow);
+
+  const doc = {
+    documentElement: rootEl,
+    head: headEl,
+    body: bodyEl,
+    activeElement: null,
+    createElement: (t) => el(t),
+    querySelector: (s) => rootEl.querySelector(s),
+    querySelectorAll: (s) => rootEl.querySelectorAll(s),
+    getElementById: (id) => rootEl.querySelector("#" + id),
+  };
+  globalThis.document = doc;
+
+  const overlayStates = [];
+  const state = {
+    isPaused: false,
+    shuffle: false,
+    repeat: 1,
+    positionAsOfTimestamp: 45000,
+    duration: 210000,
+    item: {
+      uri: "spotify:track:abc123",
+      name: "Current Playing Track",
+      metadata: { title: "Current Playing Track", artist_name: "Artist A" },
+    },
+    restrictions: {
+      disallowTogglingShuffleReasons: ["mft_disallow"],
+      disallowTogglingRepeatContextReasons: [],
+      disallowTogglingRepeatTrackReasons: ["premium_only"],
+      disallowInsertingIntoNextTracksReasons: ["premium_only"],
+      disallowViewingQueueReasons: [],
+    },
+  };
+
+  let ui = null;
+  try {
+    ui = MobileUI.createMobileUI({
+      getPlayer: () => ({ data: state, getProgress: () => state.positionAsOfTimestamp, togglePlay() { state.isPaused = !state.isPaused; } }),
+      getPlatform: () => ({
+        PlayerAPI: {
+          getState: () => state,
+          getQueue: async () => ({ nextUp: [{ uri: "spotify:track:next1", name: "Next Song", artists: [{ name: "Artist B" }], provider: "queue" }] }),
+        },
+      }),
+      onOverlayChange: (open) => overlayStates.push(open),
+      isPlayerHost: () => true,
+    });
+
+    ui.sync(true);
+    assert.equal(rootEl.classList.contains("spotshield-mobile"), true);
+    assert.equal(doc.querySelectorAll("#spotshield-bottom-nav button").length, 4);
+    assert.equal(col5.querySelectorAll(".ss-row-menu-btn").length, 1);
+
+    ui.setLibraryOpen(true);
+    assert.equal(rootEl.classList.contains("spotshield-tab-library"), true);
+    assert.equal(ui.hasOpenOverlay(), true);
+
+    ui.openNowPlaying();
+    const np = doc.getElementById("spotshield-now-playing");
+    assert.ok(np, "Now Playing sheet mounted");
+    assert.equal(np.querySelector('[data-np="shuffle"]').disabled, true);
+    assert.equal(np.querySelector('[data-np="repeat"]').disabled, false);
+
+    await ui.openQueueSheet();
+    const qSheet = doc.getElementById("spotshield-queue-sheet");
+    assert.ok(qSheet, "Queue sheet mounted");
+    assert.equal(qSheet.querySelector(".ss-q-nowmeta strong").textContent, "Current Playing Track");
+    assert.ok(qSheet.querySelector(".ss-q-cap").textContent.includes("Live queue read: Available"));
+    assert.equal(qSheet.querySelectorAll(".ss-q-row").length, 1);
+
+    ui.openTrackMenu(trackRow);
+    const menu = doc.getElementById("spotshield-track-menu");
+    assert.ok(menu, "Track menu sheet mounted");
+    assert.equal(menu.querySelector(".ss-menu-title strong").textContent, "Very Long Test Track Title For Mobile");
+
+    // Back stack dismisses top-most overlay step by step
+    assert.equal(ui.closeTopOverlay(), true); // closes track menu
+    assert.equal(doc.getElementById("spotshield-track-menu"), null);
+    assert.equal(ui.closeTopOverlay(), true); // closes queue sheet
+    assert.equal(doc.getElementById("spotshield-queue-sheet"), null);
+    assert.equal(ui.closeTopOverlay(), true); // closes now playing
+    assert.equal(doc.getElementById("spotshield-now-playing"), null);
+    assert.equal(ui.closeTopOverlay(), false);
+    assert.ok(overlayStates.includes(true) && overlayStates[overlayStates.length - 1] === false);
+  } finally {
+    if (ui) { try { ui.closeTrackMenu(); ui.closeQueueSheet(); ui.closeNowPlaying(); } catch {} }
     globalThis.document = prevDoc;
   }
 });

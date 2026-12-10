@@ -127,7 +127,7 @@ object WebViewPolicy {
     }
 
     fun resolveUserAgent(mode: UserAgentMode, webViewUa: String?): String = when (mode) {
-        UserAgentMode.MOBILE_VIEW, UserAgentMode.NATIVE_MOBILE_UA -> mobileChromeUserAgent(webViewUa)
-        UserAgentMode.DESKTOP_VIEW -> desktopChromeUserAgent(webViewUa)
+        UserAgentMode.MOBILE_VIEW, UserAgentMode.DESKTOP_VIEW -> desktopChromeUserAgent(webViewUa)
+        UserAgentMode.NATIVE_MOBILE_UA -> mobileChromeUserAgent(webViewUa)
     }
 }

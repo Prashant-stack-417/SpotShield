@@ -142,6 +142,9 @@ class PlayerHost private constructor(activity: Activity) {
     @Volatile
     private var lastExtensionError: String = ""
 
+    @Volatile
+    private var hasOpenOverlay: Boolean = false
+
     private var currentAdKind: AdDetector.Kind = AdDetector.Kind.UNKNOWN
     private var currentAdReason: String = ""
     private var latestTrack: PlaybackService.Track = PlaybackService.Track()
@@ -183,7 +186,6 @@ class PlayerHost private constructor(activity: Activity) {
         defaultWebViewUa = settings.userAgentString
         currentUaMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
         settings.loadWithOverviewMode = (currentUaMode == WebViewPolicy.UserAgentMode.DESKTOP_VIEW)
-        settings.textZoom = 100
         settings.userAgentString = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
 
         web.isFocusable = true
@@ -333,10 +335,14 @@ class PlayerHost private constructor(activity: Activity) {
                     handleBridgeMessage(message?.data)
                 }
             }, main)
-            web.postWebMessage(
-                WebMessage("__spotshield_channel__", arrayOf(remote)),
-                Uri.parse(WebViewPolicy.PLAYER_URL)
-            )
+            val handshake = java.util.UUID.randomUUID().toString()
+            web.evaluateJavascript("window.__spotshieldExpectChannel?.(" + JSONObject.quote(handshake) + ")") {
+                if (playerPort === local && WebViewPolicy.isPlayerUrl(web.url)) {
+                    web.postWebMessage(WebMessage(handshake, arrayOf(remote)), Uri.parse(WebViewPolicy.PLAYER_URL))
+                } else {
+                    remote.close()
+                }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to install player WebMessageChannel", e)
         }
@@ -499,18 +505,31 @@ class PlayerHost private constructor(activity: Activity) {
         }
     }
 
-    fun reload() {
+    fun reload(forceReload: Boolean = true) {
         main.post {
             val nextMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
+            val prevUa = web.settings.userAgentString
+            val targetUa = WebViewPolicy.resolveUserAgent(nextMode, defaultWebViewUa)
+            val uaChanged = (!usingAuthUa && prevUa != targetUa)
             if (nextMode != currentUaMode || !usingAuthUa) {
                 currentUaMode = nextMode
                 if (!usingAuthUa) {
                     web.settings.loadWithOverviewMode = (nextMode == WebViewPolicy.UserAgentMode.DESKTOP_VIEW)
-                    web.settings.userAgentString = WebViewPolicy.resolveUserAgent(nextMode, defaultWebViewUa)
+                    web.settings.userAgentString = targetUa
                 }
             }
-            web.reload()
+            if (forceReload || uaChanged) {
+                flushCookies()
+                web.reload()
+            } else {
+                pushState()
+                dispatchCommand("cmd-viewport-sync")
+            }
         }
+    }
+
+    fun onViewportResized() {
+        dispatchCommand("cmd-viewport-sync")
     }
 
     fun goBack(): Boolean {
@@ -520,6 +539,11 @@ class PlayerHost private constructor(activity: Activity) {
             } else {
                 dismissAuthPopup()
             }
+            return true
+        }
+        if (hasOpenOverlay) {
+            hasOpenOverlay = false
+            dispatchCommand("cmd-close-overlay")
             return true
         }
         if (!web.canGoBack()) return false
@@ -598,6 +622,9 @@ class PlayerHost private constructor(activity: Activity) {
                 "track" -> handleTrackMessage(msg)
                 "adState" -> handleAdStateMessage(msg)
                 "playbackState" -> handlePlaybackStateMessage(msg)
+                "overlayState" -> {
+                    hasOpenOverlay = msg.optBoolean("open", false)
+                }
                 "diagnostics" -> latestRuntimeDiagnostics = msg.optJSONObject("diagnostics") ?: JSONObject()
                 "extensionError" -> {
                     val extName = BridgeSecurityPolicy.clipText(msg.optString("name", "unknown"), 80)

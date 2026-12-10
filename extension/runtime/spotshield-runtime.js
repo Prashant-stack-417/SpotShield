@@ -500,6 +500,7 @@
     if (likedSheetEl) {
       likedSheetEl.remove();
       likedSheetEl = null;
+      post("overlayState", { open: !!(mobileUI && mobileUI.hasOpenOverlay()) });
     }
   }
 
@@ -528,6 +529,7 @@
       });
       document.body.append(overlay);
       likedSheetEl = overlay;
+      post("overlayState", { open: true });
 
       const countEl = overlay.querySelector("#ss-liked-count");
       const listEl = overlay.querySelector("#ss-liked-list");
@@ -651,6 +653,8 @@
     spotshieldButton = new window.Spicetify.Topbar.Button(safeMode ? "SpotShield (Safe Mode)" : "SpotShield", "shield", (self) => {
       const items = [...compat.menuItems];
       const base = [
+        new compat.MenuItem("Open Now Playing", false, () => mobileUI?.openNowPlaying?.()),
+        new compat.MenuItem("Open Queue", false, () => mobileUI?.openQueueSheet?.()),
         new compat.MenuItem("Open Liked Songs", false, () => openLikedSongs()),
         new compat.MenuItem("Open SpotShield Settings & Marketplace", false, () => post("openDashboard")),
         new compat.MenuItem("Reload Spotify Web Player", false, () => location.reload()),
@@ -661,6 +665,17 @@
 
   let lastScriptsKey = null;
   let lastLooksKey = null;
+  let currentMobileView = false;
+  let mobileWatcherRegistered = false;
+  const mobileUI = root.SpotShieldMobileUI && typeof root.SpotShieldMobileUI.createMobileUI === "function"
+    ? root.SpotShieldMobileUI.createMobileUI({
+        getPlayer: () => window.Spicetify?.Player,
+        getPlatform: () => state.platform,
+        openLikedSongs,
+        isPlayerHost,
+        onOverlayChange: (open) => post("overlayState", { open }),
+      })
+    : null;
 
   function apply(payload) {
     if (!payload || typeof payload !== "object") return;
@@ -672,6 +687,7 @@
     const on = payload.enabled !== false && !safeMode;
     const pb = payload.playback || {};
     const mobileView = pb.mobileResponsiveLayout !== false && pb.userAgentMode !== "desktop";
+    currentMobileView = mobileView;
     document.documentElement.classList.toggle("spectra", on);
     document.documentElement.classList.toggle("spotshield", on);
     document.documentElement.dataset.spectraTheme = on && payload.themeName ? payload.themeName : "";
@@ -680,8 +696,15 @@
     setSheet("ui", UI_CSS);
     setSheet("responsive", pb.mobileResponsiveLayout !== false ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
     setSheet("ads", (!safeMode && pb.hideUpgradeBanners !== false) ? AD_HIDE_CSS : "");
+    mobileUI?.sync(mobileView);
     installPlaybackSwipe(mobileView || (typeof window !== "undefined" && window.innerWidth <= 960));
-    watchDOM(injectLibraryLikedPin);
+    if (!mobileWatcherRegistered) {
+      mobileWatcherRegistered = true;
+      watchDOM(() => {
+        mobileUI?.sync(currentMobileView);
+        injectLibraryLikedPin();
+      });
+    }
     setSheet("colors", on ? payload.colorsCSS || "" : "");
     setSheet("theme", on ? mapThemeCSS(payload.themeCSS) : "");
     setSheet("hotfix", on ? mapThemeCSS(payload.hotfixCSS || "") : "");
@@ -752,6 +775,8 @@
     apply,
     state,
     compat,
+    mobileUI,
+    isMobileLayout: () => currentMobileView,
     recolorCSS,
     mapThemeCSS,
     diagnostics,

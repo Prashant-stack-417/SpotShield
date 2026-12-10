@@ -146,7 +146,7 @@ class PlaybackService : Service() {
                 .setState(
                     if (t.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                     t.positionMs,
-                    1.0f
+                    if (t.playing) 1.0f else 0.0f
                 )
                 .build()
         )
@@ -314,6 +314,8 @@ class PlaybackService : Service() {
                 prev.artist == track.artist &&
                 prev.artUrl == track.artUrl &&
                 prev.playing == track.playing &&
+                prev.durationMs == track.durationMs &&
+                instance != null &&
                 prev.inAdMuted == track.inAdMuted
             ) {
                 return

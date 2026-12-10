@@ -664,8 +664,8 @@
   $("#ua-mode")?.addEventListener("change", async (e) => {
     S.playback.userAgentMode = e.target.value;
     await save();
-    await api.runtime.sendMessage({ type: "reloadSpotifyTabs" }).catch(() => {});
-    toast("WebView mode updated — reloading Spotify player");
+    await api.runtime.sendMessage({ type: "applyLayoutMode" }).catch(() => {});
+    toast("Layout mode applied cleanly");
   });
   $("#safe-mode-switch").addEventListener("change", async (e) => {
     S.safety.safeMode = e.target.checked;

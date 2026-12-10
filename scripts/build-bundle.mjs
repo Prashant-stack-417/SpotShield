@@ -24,6 +24,7 @@ const PLAYER_CHUNKS = [
   "compatibility/classmatch.js",
   "compatibility/spicetify-api.js",
   "playback/web-player-controller.js",
+  "runtime/mobile-ui.js",
   "runtime/spotshield-runtime.js",
   "runtime/android-player-glue.js",
 ];

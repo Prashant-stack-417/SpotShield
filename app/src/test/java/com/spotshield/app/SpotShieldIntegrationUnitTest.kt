@@ -17,8 +17,13 @@ class SpotShieldIntegrationUnitTest {
         assertEquals("com.spotshield.app", BuildConfig.APPLICATION_ID)
         assertTrue(BuildConfig.DEBUG)
         assertEquals(WebViewPolicy.UserAgentMode.MOBILE_VIEW, WebViewPolicy.UserAgentMode.fromKey(null))
+        assertEquals(
+            WebViewPolicy.resolveUserAgent(WebViewPolicy.UserAgentMode.MOBILE_VIEW, "Chrome/131.0.6778.39"),
+            WebViewPolicy.resolveUserAgent(WebViewPolicy.UserAgentMode.DESKTOP_VIEW, "Chrome/131.0.6778.39")
+        )
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("track"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("adState"))
+        assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("overlayState"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("rpcResult"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("openDashboard"))
         assertTrue(BridgeSecurityPolicy.isPermittedRpc("player.setShuffle", setOf("playback")))

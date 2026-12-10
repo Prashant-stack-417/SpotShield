@@ -53,7 +53,7 @@ class CoreSecurityAndBrowserTest {
         assertTrue(mobileUa.contains("Android"))
         assertTrue(mobileUa.contains("Mobile Safari"))
         assertEquals(WebViewPolicy.UserAgentMode.MOBILE_VIEW, WebViewPolicy.UserAgentMode.fromKey(null))
-        assertEquals(mobileUa, WebViewPolicy.resolveUserAgent(WebViewPolicy.UserAgentMode.MOBILE_VIEW, "Chrome/131.0.6778.39"))
+        assertEquals(ua, WebViewPolicy.resolveUserAgent(WebViewPolicy.UserAgentMode.MOBILE_VIEW, "Chrome/131.0.6778.39"))
         assertEquals(ua, WebViewPolicy.resolveUserAgent(WebViewPolicy.UserAgentMode.DESKTOP_VIEW, "Chrome/131.0.6778.39"))
         assertEquals(mobileUa, WebViewPolicy.resolveUserAgent(WebViewPolicy.UserAgentMode.NATIVE_MOBILE_UA, "Chrome/131.0.6778.39"))
     }
@@ -78,6 +78,7 @@ class CoreSecurityAndBrowserTest {
     fun bridgeSecurityAndExtensionRiskScannerValidateUntrustedInputs() {
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("track"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("playbackState"))
+        assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("overlayState"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("rpcResult"))
         assertFalse(BridgeSecurityPolicy.isAllowedPlayerMessageType("readLocalFile"))
 
