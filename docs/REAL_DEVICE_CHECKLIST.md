@@ -26,7 +26,7 @@
 
 ## 3. Critical Shuffle Verification (Spotify Free)
 1. [ ] Open an existing user playlist with at least 8–10 tracks.
-2. [ ] Open Dashboard -> **Playback & Ads** and record what `PlaybackCapabilities` reports (`SUPPORTED` vs `PREMIUM_RESTRICTED` with restriction reason).
+2. [ ] Open SpotShield **Settings -> Playback Verification, Queue & Capabilities** and record what `PlaybackCapabilities` reports (`SUPPORTED` vs `PREMIUM_RESTRICTED` with restriction reason).
 3. [ ] Tap **Shuffle OFF** (`cmd-shuffle-off`) and verify whether Spotify's real PlayerAPI state confirms `shuffle=false` (and does NOT falsely report success if Spotify restricts Free-tier shuffle).
 4. [ ] Play 4–5 consecutive tracks and check **Observed Playback Order**:
    - Confirm whether played tracks match the playlist's visual track sequence (`MATCHES_PLAYLIST_ORDER`).

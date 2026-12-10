@@ -73,7 +73,7 @@
   // ------------------------------------------------------------------ Style manager
   const sheets = {};
   const lastCss = {};
-  const SHEET_ORDER = ["responsive", "colors", "theme", "hotfix", "snippets", "custom", "ui"];
+  const SHEET_ORDER = ["responsive", "ads", "colors", "theme", "hotfix", "snippets", "custom", "ui"];
   const supportsAdopted = typeof Document !== "undefined" && "adoptedStyleSheets" in Document.prototype && "replaceSync" in CSSStyleSheet.prototype;
   let importStyleEl = null;
   const importsBySlot = {};
@@ -330,8 +330,9 @@
     });
   }
 
-  // ------------------------------------------------------------------ Crash-isolated Extension Loader
-  const guardBox = {};
+  // ------------------------------------------------------------------ Extension Execution Boundary
+  // Third-party extensions execute inside the origin-isolated ExtensionSandboxHost WebView
+  // (never in open.spotify.com's page context). Only first-party UI and diagnostics run here.
   function reportExtensionError(script, errorMsg) {
     state.extensionStatuses[script.id] = {
       id: script.id,
@@ -343,59 +344,19 @@
     post("extensionError", state.extensionStatuses[script.id]);
   }
 
-  function runScript(script) {
-    return new Promise((resolve) => {
-      const tag = `spotshield-ext/${String(script.name).replace(/[^\w.-]+/g, "_")}.js`;
-      const label = String(script.name).replace(/["\\]/g, "");
-      const slot = "g" + Math.random().toString(36).slice(2);
-      guardBox[slot] = compat.createExtensionGuards(script);
-      root.__spotshieldGuards = guardBox;
-      root.__spotshieldOnExtError = (id, msg) => {
-        const target = (state.payload?.scripts || []).find((x) => x.id === id) || script;
-        reportExtensionError(target, msg);
-      };
-
-      const body = `(function(fetch,XMLHttpRequest,WebSocket,EventSource,localStorage,Spicetify){\n${script.code}\n}).apply(window,(function(g){var a=g["${slot}"];delete g["${slot}"];return a})(window.__spotshieldGuards));`;
-      const code = `try{\n${body}\n}catch(e){console.error("[SpotShield] extension \\"${label}\\" crashed:",e);window.__spotshieldOnExtError&&window.__spotshieldOnExtError(${JSON.stringify(script.id)},e&&e.message||String(e));}\n//# sourceURL=${tag}`;
-
-      try {
-        const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-        const s = document.createElement("script");
-        s.src = url;
-        s.dataset.spotshieldExtension = script.id;
-        s.onload = () => {
-          URL.revokeObjectURL(url);
-          if (!state.extensionStatuses[script.id]) {
-            state.extensionStatuses[script.id] = { id: script.id, name: script.name, version: script.version || "1.0.0", status: "loaded", error: "" };
-          }
-          resolve(true);
+  function loadScripts(scripts) {
+    // Only built-in first-party state tracking runs here; user/Marketplace extensions
+    // execute exclusively in ExtensionSandboxHost under appassets.androidplatform.net.
+    for (const s of scripts || []) {
+      if (s && s.id && !state.extensionStatuses[s.id]) {
+        state.extensionStatuses[s.id] = {
+          id: s.id,
+          name: s.name,
+          version: s.version || "1.0.0",
+          status: "isolated",
+          error: "",
         };
-        s.onerror = () => {
-          URL.revokeObjectURL(url);
-          try {
-            (0, eval)(code);
-            if (!state.extensionStatuses[script.id]) {
-              state.extensionStatuses[script.id] = { id: script.id, name: script.name, version: script.version || "1.0.0", status: "loaded", error: "" };
-            }
-            resolve(true);
-          } catch (e) {
-            reportExtensionError(script, e && e.message);
-            resolve(false);
-          }
-        };
-        (document.head || document.documentElement).append(s);
-      } catch {
-        try { (0, eval)(code); resolve(true); } catch (e2) { reportExtensionError(script, e2 && e2.message); resolve(false); }
       }
-    });
-  }
-
-  async function loadScripts(scripts) {
-    const t0 = Date.now();
-    while (!state.react && Date.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 100));
-    for (const s of scripts) {
-      const ok = await runScript(s);
-      if (ok) state.loadedScriptIds.push(s.id);
     }
   }
 
@@ -718,6 +679,7 @@
     ensureViewportMeta();
     setSheet("ui", UI_CSS);
     setSheet("responsive", pb.mobileResponsiveLayout !== false ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
+    setSheet("ads", (!safeMode && pb.hideUpgradeBanners !== false) ? AD_HIDE_CSS : "");
     installPlaybackSwipe(mobileView || (typeof window !== "undefined" && window.innerWidth <= 960));
     watchDOM(injectLibraryLikedPin);
     setSheet("colors", on ? payload.colorsCSS || "" : "");
@@ -789,9 +751,11 @@
     version: VERSION,
     apply,
     state,
+    compat,
     recolorCSS,
     mapThemeCSS,
     diagnostics,
+    reportExtensionError,
     openLikedSongs,
     closeLikedSongs,
     injectLibraryLikedPin,

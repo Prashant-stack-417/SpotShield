@@ -14,9 +14,22 @@ class SpotShieldIntegrationUnitTest {
     fun appHostPolicyAndDiagnosticsEnforceWebViewBoundariesAndRedaction() {
         assertTrue(WebViewPolicy.isPlayerUrl("https://open.spotify.com/"))
         assertTrue(WebViewPolicy.isDrmOriginAllowed("open.spotify.com"))
+        assertEquals("com.spotshield.app", BuildConfig.APPLICATION_ID)
+        assertTrue(BuildConfig.DEBUG)
         assertEquals(WebViewPolicy.UserAgentMode.MOBILE_VIEW, WebViewPolicy.UserAgentMode.fromKey(null))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("track"))
+        assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("adState"))
+        assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("rpcResult"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("openDashboard"))
+        assertTrue(BridgeSecurityPolicy.isPermittedRpc("player.setShuffle", setOf("playback")))
+        assertFalse(BridgeSecurityPolicy.isPermittedRpc("player.setShuffle", setOf("interface")))
+
+        val mutedAdTrack = PlaybackService.Track(
+            title = "Advertisement",
+            inAdMuted = true,
+            playing = true
+        )
+        assertTrue(mutedAdTrack.inAdMuted)
 
         val diag = DiagnosticsSnapshot(
             appVersion = "3.0.0",

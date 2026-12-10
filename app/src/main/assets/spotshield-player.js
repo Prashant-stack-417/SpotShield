@@ -147,6 +147,9 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
     creations: [],
     favorites: [],
     playback: {
+      adMutingEnabled: true,
+      streamMuteFallback: false,
+      hideUpgradeBanners: true,
       backgroundPlayback: true,
       pauseOnNoisyAudio: true,
       resumeOnHeadphones: false,
@@ -903,6 +906,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
 
   function createCompatEngine(runtimeState, onDomWatch) {
     installNetworkCapture();
+    let privateRawPlatform = null;
     const q = (sel) => document.querySelector(sel);
     const clickTestId = (id) => { const b = q(`[data-testid="${id}"]`); if (b && !b.disabled) { b.click(); return true; } return false; };
     function isPlayableBtn(b) {
@@ -1140,10 +1144,12 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
     }
 
     function internalAccessToken() {
-      const P = runtimeState.platform;
+      const P = privateRawPlatform;
       try {
-        const fromPlatform = P?.Session?.accessToken || P?.AuthorizationAPI?.getState?.()?.token?.accessToken ||
-          P?.AuthorizationAPI?._tokenProvider?.()?.accessToken;
+        const authApi = P?.getAuthorizationAPI?.() || P?.AuthorizationAPI;
+        const sess = P?.getSession?.() || P?.Session;
+        const fromPlatform = sess?.accessToken || authApi?.getState?.()?.token?.accessToken ||
+          authApi?._tokenProvider?.()?.accessToken;
         if (fromPlatform) return fromPlatform;
       } catch {}
       const a = spotifyAuth.authorization;
@@ -1600,21 +1606,25 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
     }
 
     function buildPlatform(raw) {
-      const P = { _raw: raw };
+      privateRawPlatform = raw;
+      const BLOCKED_APIS = new Set(["AuthorizationAPI", "Session", "Authorization"]);
+      const P = {};
       const keys = new Set();
       for (let o = raw; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) {
         Object.getOwnPropertyNames(o).forEach((k) => keys.add(k));
       }
       for (const k of keys) {
         if (!/^get[A-Z]/.test(k) || typeof raw[k] !== "function") continue;
-        try { P[k.slice(3)] = raw[k](); } catch {}
+        const prop = k.slice(3);
+        if (BLOCKED_APIS.has(prop)) continue;
+        try { P[prop] = raw[k](); } catch {}
       }
       const reg = P.Registry;
       const map = reg && (reg._map instanceof Map ? reg._map : Object.values(reg).find((v) => v instanceof Map));
       if (map) {
         for (const sym of map.keys()) {
           const name = typeof sym === "symbol" ? sym.description : String(sym);
-          if (!name || name in P) continue;
+          if (!name || name in P || BLOCKED_APIS.has(name)) continue;
           let cached, done = false;
           Object.defineProperty(P, name, {
             configurable: true,
@@ -1871,7 +1881,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
           runtimeState.platform = buildPlatform(raw);
           S.Platform = runtimeState.platform;
           events.emit("platformLoaded");
-          log("Spotify Platform discovered:", Object.keys(runtimeState.platform).filter((k) => k !== "_raw").length, "APIs");
+          log("Spotify Platform discovered:", Object.keys(runtimeState.platform).length, "APIs");
           return;
         }
         ptries++;
@@ -1897,6 +1907,123 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
       return () => { disposed = true; };
     }
 
+    const sandboxMenuItems = new Map();
+    const sandboxTopbarButtons = new Map();
+    async function handleSandboxRpc(op, args, permissions, onUiClick) {
+      const allow = new Set(Array.isArray(permissions) ? permissions : []);
+      const a = args || {};
+      switch (op) {
+        case "player.play":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.play();
+        case "player.pause":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.pause();
+        case "player.togglePlay":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          Player.togglePlay();
+          return true;
+        case "player.next":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.next();
+        case "player.back":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.back();
+        case "player.seek":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          Player.seek(Number(a.ms) || 0);
+          return true;
+        case "player.setShuffle":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.setShuffle(!!a.enabled);
+        case "player.setRepeat":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.setRepeat(Number(a.mode) || 0);
+        case "player.toggleHeart":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          Player.toggleHeart();
+          return true;
+        case "player.playUri":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          Player.playUri(String(a.uri || ""));
+          return true;
+        case "ui.notify":
+          if (!allow.has("interface")) throw new Error("Missing interface permission");
+          showNotification(String(a.message || ""), !!a.isError, Number(a.ms) || 3000);
+          return true;
+        case "ui.topbar": {
+          if (!allow.has("interface")) throw new Error("Missing interface permission");
+          const TopBtn = buttonClass(topbarButtons, "topbar");
+          if (a.action === "register" && a.id) {
+            if (!sandboxTopbarButtons.has(a.id)) {
+              const btn = new TopBtn(String(a.label || "Extension"), String(a.icon || "shield"), () => {
+                if (typeof onUiClick === "function") onUiClick(a.id);
+              }, !!a.disabled);
+              sandboxTopbarButtons.set(a.id, btn);
+            }
+          } else if (a.action === "deregister" && a.id && sandboxTopbarButtons.has(a.id)) {
+            sandboxTopbarButtons.get(a.id).deregister();
+            sandboxTopbarButtons.delete(a.id);
+          }
+          return true;
+        }
+        case "ui.menu": {
+          if (!allow.has("interface")) throw new Error("Missing interface permission");
+          if (a.action === "register" && a.id) {
+            let item = sandboxMenuItems.get(a.id);
+            if (!item) {
+              item = new MenuItem(String(a.name || "Action"), !!a.isEnabled, () => {
+                if (typeof onUiClick === "function") onUiClick(a.id);
+              });
+              item.register();
+              sandboxMenuItems.set(a.id, item);
+            } else {
+              item.setName(String(a.name || item.name));
+              item.setState(!!a.isEnabled);
+            }
+          } else if (a.action === "deregister" && a.id && sandboxMenuItems.has(a.id)) {
+            sandboxMenuItems.get(a.id).deregister();
+            sandboxMenuItems.delete(a.id);
+          }
+          return true;
+        }
+        case "ui.modal":
+          if (!allow.has("interface")) throw new Error("Missing interface permission");
+          if (a.action === "hide") { PopupModal.hide(); return true; }
+          PopupModal.display({
+            title: String(a.title || ""),
+            content: el("div", { style: "white-space:pre-wrap" }, String(a.html || "").replace(/<[^>]+>/g, "")),
+            isLarge: !!a.isLarge,
+          });
+          return true;
+        case "library.getTracks":
+          if (!allow.has("library")) throw new Error("Missing library permission");
+          return await this.getLikedTracks(Number(a.offset) || 0, Math.min(50, Number(a.limit) || 50));
+        case "library.getContents":
+          if (!allow.has("library")) throw new Error("Missing library permission");
+          if (runtimeState.platform?.PlaylistAPI?.getContents) {
+            return await runtimeState.platform.PlaylistAPI.getContents(String(a.uri || ""));
+          }
+          return { items: [] };
+        case "cosmos.get": {
+          if (!allow.has("library")) throw new Error("Missing library permission");
+          const url = String(a.url || "");
+          if (/sp:\/\/oauth|\/v1\/me\b|accessToken/i.test(url)) throw new Error("Protected endpoint");
+          return await CosmosAsync.get(url, a.query || undefined);
+        }
+        case "cosmos.mutate": {
+          if (!allow.has("library")) throw new Error("Missing library permission");
+          const url = String(a.url || "");
+          if (/sp:\/\/oauth|\/v1\/me\b|accessToken/i.test(url)) throw new Error("Protected endpoint");
+          const method = String(a.method || "POST").toUpperCase();
+          if (!["POST", "PUT", "DELETE"].includes(method)) throw new Error("Unsupported method");
+          return await CosmosAsync.request(method, url, a.body || undefined);
+        }
+        default:
+          throw new Error(`Unsupported RPC operation: ${op}`);
+      }
+    }
+
     return {
       Player,
       SpotShieldURI,
@@ -1913,6 +2040,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
       resetTopbarFloat: () => { topbarFloat = false; },
       installSpicetify,
       createExtensionGuards,
+      handleSandboxRpc,
       async getLikedTracks(offset = 0, limit = 50) {
         const lib = runtimeState.platform?.LibraryAPI;
         if (lib && typeof lib.getTracks === "function") {
@@ -1994,6 +2122,345 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
 })(typeof globalThis !== "undefined" ? globalThis : self);
 
 
+/* ==== playback/web-player-controller.js ==== */
+/*
+ * SpotShield Web — Playback Verification & Ad Muting Controller
+ * Runs inside open.spotify.com as first-party telemetry & real-control verifier.
+ * Never fabricates queues or UI-only shuffle/repeat toggles; reports real Spotify
+ * restrictions and server-confirmed state transitions back to Android :modules.
+ */
+(function (root) {
+  "use strict";
+
+  const EXACT_AD_LABELS = new Set([
+    "advertisement", "advertisements", "spotify advertisement", "spotify ad",
+    "advertising", "publicidad", "publicité", "werbung", "pubblicità",
+    "reklam", "विज्ञापन", "જાહેરાત", "anuncio", "anúncio", "advertentie",
+    "reklama", "mainos", "annonse", "annons", "iklan", "quảng cáo",
+    "реклама", "広告", "광고", "广告", "廣告", "إعلان", "פרסומת", "โฆษณา",
+  ]);
+  const MULTI_AD_RE = /^(?:advertisement|spotify advertisement|spotify ad|publicidad|werbung|publicité|pubblicità|reklam|विज्ञापन|જાહેરાત)\s*(?:[·•\-|:(\s]+\s*(?:ad\s*)?\d+\s*(?:of|\/)\s*\d+\)?)$/i;
+
+  function normStr(v) { return String(v || "").trim(); }
+  function lowerStr(v) { return normStr(v).toLowerCase(); }
+
+  function classifyAdSignals(state, domInfo) {
+    const it = (state && state.item) || {};
+    const md = it.metadata || {};
+    const dom = domInfo || {};
+    const uri = lowerStr(it.uri || dom.uri);
+    const mediaId = lowerStr(it.uid || dom.mediaId || uri);
+    const webItemType = lowerStr(it.type);
+    const webProvider = lowerStr(it.provider);
+    const explicitAd = !!(md.is_advertisement || md.isAdvertisement || dom.explicitAd || dom.adBannerVisible);
+    const title = normStr(md.title || it.name || dom.title);
+    const artist = normStr(md.artist_name || (Array.isArray(it.artists) ? it.artists.map((a) => a && a.name).filter(Boolean).join(", ") : "") || dom.artist);
+
+    if (explicitAd) {
+      return { kind: "AD", reason: "Explicit ad metadata or DOM banner", explicitAd: true, webItemType, webProvider, uri, mediaId, title, artist };
+    }
+    if (webItemType === "ad" || webProvider === "ad") {
+      return { kind: "AD", reason: "Web player ad item type/provider", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
+    }
+    if (uri.startsWith("spotify:ad:") || uri.startsWith("spotify:advertisement:") || mediaId.startsWith("spotify:ad:") || mediaId.startsWith("spotify:advertisement:")) {
+      return { kind: "AD", reason: "Spotify ad URI", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
+    }
+    if (uri.startsWith("spotify:track:") || uri.startsWith("spotify:episode:") || mediaId.startsWith("spotify:track:") || mediaId.startsWith("spotify:episode:")) {
+      return { kind: "CONTENT", reason: "Track or episode URI", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
+    }
+    const lt = lowerStr(title);
+    const la = lowerStr(artist);
+    if (EXACT_AD_LABELS.has(lt) || MULTI_AD_RE.test(lt)) {
+      return { kind: "AD", reason: "Exact or multi-ad label in title", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
+    }
+    if (!lt && EXACT_AD_LABELS.has(la)) {
+      return { kind: "AD", reason: "Exact ad label in artist with empty title", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
+    }
+    return {
+      kind: lt ? "CONTENT" : "UNKNOWN",
+      reason: lt ? "Non-empty track title" : "Empty metadata",
+      explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist,
+    };
+  }
+
+  function arr(v) { return Array.isArray(v) ? v.map(String) : []; }
+
+  function extractRestrictions(state) {
+    const r = (state && state.restrictions) || {};
+    const opt = (state && state.options) || {};
+    const smartShuffle = !!(opt.smartShuffle || opt.smart_shuffle || opt.shuffle_mode === 2 || opt.shuffleMode === "smart");
+    return {
+      shuffleEnabled: !!(state && (state.shuffle || opt.shuffling_context)),
+      smartShuffleEnabled: smartShuffle,
+      repeatMode: state && typeof state.repeat === "number" ? state.repeat : (opt.repeating_track ? 2 : opt.repeating_context ? 1 : 0),
+      contextUri: normStr(state?.context?.uri),
+      disallowShuffleReasons: arr(r.disallowTogglingShuffleReasons || r.disallow_toggling_shuffle_reasons),
+      disallowRepeatContextReasons: arr(r.disallowTogglingRepeatContextReasons || r.disallow_toggling_repeat_context_reasons),
+      disallowRepeatTrackReasons: arr(r.disallowTogglingRepeatTrackReasons || r.disallow_toggling_repeat_track_reasons),
+      disallowSkipNextReasons: arr(r.disallowSkippingNextReasons || r.disallow_skipping_next_reasons),
+      disallowSkipPrevReasons: arr(r.disallowSkippingPrevReasons || r.disallow_skipping_prev_reasons),
+      disallowSeekReasons: arr(r.disallowSeekingReasons || r.disallow_seeking_reasons),
+      disallowInsertQueueReasons: arr(r.disallowInsertingIntoNextTracksReasons || r.disallow_inserting_into_next_tracks_reasons),
+      disallowViewQueueReasons: arr(r.disallowViewingQueueReasons || r.disallow_viewing_queue_reasons),
+    };
+  }
+
+  async function readQueueEntries(playerApi, state) {
+    try {
+      let rawNext = [];
+      if (playerApi && typeof playerApi.getQueue === "function") {
+        const q = await playerApi.getQueue();
+        if (q && Array.isArray(q.nextUp)) rawNext = q.nextUp;
+        else if (q && Array.isArray(q.nextTracks)) rawNext = q.nextTracks;
+      } else if (playerApi && playerApi._queue && Array.isArray(playerApi._queue.nextTracks)) {
+        rawNext = playerApi._queue.nextTracks;
+      } else if (state && Array.isArray(state.nextTracks)) {
+        rawNext = state.nextTracks;
+      }
+      return rawNext.slice(0, 25).map((t, idx) => {
+        const md = (t && t.metadata) || {};
+        return {
+          queueId: idx + 1,
+          uri: normStr(t && t.uri),
+          title: normStr(md.title || (t && t.name) || "Unknown track"),
+          subtitle: normStr(md.artist_name || (Array.isArray(t?.artists) ? t.artists.map((a) => a && a.name).filter(Boolean).join(", ") : "")),
+          isExplicitlyQueued: !!(t && (t.provider === "queue" || md.provider === "queue")),
+        };
+      }).filter((e) => e.uri || e.title);
+    } catch {
+      return [];
+    }
+  }
+
+  function createWebPlayerController(opts) {
+    const getPlatform = typeof opts?.getPlatform === "function" ? opts.getPlatform : () => (root.Spicetify && root.Spicetify.Platform);
+    const getPlayer = typeof opts?.getPlayer === "function" ? opts.getPlayer : () => (root.Spicetify && root.Spicetify.Player);
+    const send = typeof opts?.send === "function" ? opts.send : () => {};
+    let savedMuteVolume = null;
+    let webMuted = false;
+
+    function applyWebMute(muted) {
+      const targetMute = !!muted;
+      let handled = false;
+      try {
+        if (typeof document !== "undefined") {
+          for (const m of document.querySelectorAll("audio, video")) {
+            m.muted = targetMute;
+            handled = true;
+          }
+        }
+      } catch {}
+      try {
+        const pb = getPlatform()?.PlaybackAPI;
+        if (pb && typeof pb.setVolume === "function") {
+          if (targetMute && !webMuted) {
+            savedMuteVolume = typeof pb._volume === "number" ? pb._volume : 1;
+            pb.setVolume(0);
+          } else if (!targetMute && webMuted && savedMuteVolume != null) {
+            pb.setVolume(savedMuteVolume);
+            savedMuteVolume = null;
+          }
+          handled = true;
+        }
+      } catch {}
+      webMuted = targetMute;
+      return handled;
+    }
+
+    function readDomAdHints() {
+      if (typeof document === "undefined") return {};
+      const adNode = document.querySelector('[data-testid="ad-info"], [data-testid="ad-link"]');
+      return { adBannerVisible: !!adNode };
+    }
+
+    async function collectSnapshot() {
+      const P = getPlayer();
+      const plat = getPlatform();
+      const playerApi = plat && plat.PlayerAPI;
+      let rawState = null;
+      if (playerApi && typeof playerApi.getState === "function") {
+        try { rawState = playerApi.getState(); } catch {}
+      }
+      const s = rawState || (P && P.data) || {};
+      const ad = classifyAdSignals(s, readDomAdHints());
+      const rest = extractRestrictions(s);
+      const queue = await readQueueEntries(playerApi, s);
+      return {
+        hasSession: !!(s && (s.item || !s.isPaused || playerApi)),
+        isPlaying: !!(s && !s.isPaused),
+        ad,
+        restrictions: rest,
+        queue,
+      };
+    }
+
+    async function capturePlaylistReference(contextUri) {
+      const plat = getPlatform();
+      const out = [];
+      try {
+        if (contextUri && contextUri.includes(":playlist:") && plat?.PlaylistAPI?.getContents) {
+          const data = await plat.PlaylistAPI.getContents(contextUri);
+          const items = (data && data.items) || [];
+          for (const it of items) {
+            if (it && it.uri && it.uri.startsWith("spotify:track:")) out.push(it.uri);
+          }
+        }
+      } catch {}
+      if (!out.length && typeof document !== "undefined") {
+        try {
+          const seen = new Set();
+          for (const a of document.querySelectorAll('[data-testid="tracklist-row"] a[href*="/track/"]')) {
+            const m = String(a.getAttribute("href") || "").match(/\/track\/([A-Za-z0-9]+)/);
+            if (m) {
+              const u = `spotify:track:${m[1]}`;
+              if (!seen.has(u)) { seen.add(u); out.push(u); }
+            }
+          }
+        } catch {}
+      }
+      return out.slice(0, 100);
+    }
+
+    async function setShuffleVerified(targetEnabled, settleMs = 450) {
+      const snap0 = await collectSnapshot();
+      const reasons = snap0.restrictions.disallowShuffleReasons;
+      if (reasons.length) {
+        return {
+          ok: false,
+          status: "PREMIUM_RESTRICTED",
+          expected: !!targetEnabled,
+          actual: snap0.restrictions.shuffleEnabled,
+          smartShuffle: snap0.restrictions.smartShuffleEnabled,
+          reason: reasons.join(", "),
+        };
+      }
+      const P = getPlayer();
+      const playerApi = getPlatform()?.PlayerAPI;
+      if (playerApi && typeof playerApi.setShuffle === "function") {
+        await playerApi.setShuffle(!!targetEnabled);
+      } else if (P && typeof P.setShuffle === "function") {
+        P.setShuffle(!!targetEnabled);
+      } else {
+        return { ok: false, status: "UNSUPPORTED_BY_SESSION", expected: !!targetEnabled, actual: snap0.restrictions.shuffleEnabled, smartShuffle: false, reason: "No shuffle control exposed" };
+      }
+      if (settleMs > 0) await new Promise((r) => setTimeout(r, settleMs));
+      const snap1 = await collectSnapshot();
+      const actual = snap1.restrictions.shuffleEnabled;
+      const smart = snap1.restrictions.smartShuffleEnabled;
+      const matched = actual === !!targetEnabled && (!targetEnabled ? !smart : true);
+      return {
+        ok: matched,
+        status: matched ? "SUPPORTED" : "PREMIUM_RESTRICTED",
+        expected: !!targetEnabled,
+        actual,
+        smartShuffle: smart,
+        reason: matched ? "" : (snap1.restrictions.disallowShuffleReasons.join(", ") || "Server kept previous shuffle mode"),
+      };
+    }
+
+    async function setRepeatVerified(mode, settleMs = 450) {
+      const m = Math.max(0, Math.min(2, Number(mode) || 0));
+      const snap0 = await collectSnapshot();
+      const r = snap0.restrictions;
+      if (m === 1 && r.disallowRepeatContextReasons.length) {
+        return { ok: false, status: "PREMIUM_RESTRICTED", expected: m, actual: r.repeatMode, reason: r.disallowRepeatContextReasons.join(", ") };
+      }
+      if (m === 2 && r.disallowRepeatTrackReasons.length) {
+        return { ok: false, status: "PREMIUM_RESTRICTED", expected: m, actual: r.repeatMode, reason: r.disallowRepeatTrackReasons.join(", ") };
+      }
+      const P = getPlayer();
+      const playerApi = getPlatform()?.PlayerAPI;
+      if (playerApi && typeof playerApi.setRepeat === "function") {
+        await playerApi.setRepeat(m);
+      } else if (P && typeof P.setRepeat === "function") {
+        P.setRepeat(m);
+      } else {
+        return { ok: false, status: "UNSUPPORTED_BY_SESSION", expected: m, actual: r.repeatMode, reason: "No repeat control exposed" };
+      }
+      if (settleMs > 0) await new Promise((r2) => setTimeout(r2, settleMs));
+      const snap1 = await collectSnapshot();
+      const actual = snap1.restrictions.repeatMode;
+      const ok = actual === m;
+      return {
+        ok,
+        status: ok ? "SUPPORTED" : "PREMIUM_RESTRICTED",
+        expected: m,
+        actual,
+        reason: ok ? "" : "Server rejected repeat mode change",
+      };
+    }
+
+    async function addToQueueVerified(uri) {
+      const snap = await collectSnapshot();
+      if (snap.ad.kind === "AD") {
+        return { ok: false, status: "BLOCKED_DURING_AD", reason: "Queue edits blocked during ad break" };
+      }
+      if (snap.restrictions.disallowInsertQueueReasons.length) {
+        return { ok: false, status: "PREMIUM_RESTRICTED", reason: snap.restrictions.disallowInsertQueueReasons.join(", ") };
+      }
+      const playerApi = getPlatform()?.PlayerAPI;
+      if (playerApi && typeof playerApi.addToQueue === "function" && uri) {
+        await playerApi.addToQueue([{ uri: String(uri) }]);
+        return { ok: true, status: "SUPPORTED", reason: "" };
+      }
+      return { ok: false, status: "UNSUPPORTED_BY_SESSION", reason: "PlayerAPI.addToQueue unavailable" };
+    }
+
+    async function publishTelemetry() {
+      const snap = await collectSnapshot();
+      const playlistOrder = snap.restrictions.contextUri ? await capturePlaylistReference(snap.restrictions.contextUri) : [];
+      send({
+        type: "adState",
+        kind: snap.ad.kind,
+        isPlaying: snap.isPlaying,
+        explicitAd: snap.ad.explicitAd,
+        webItemType: snap.ad.webItemType,
+        webProvider: snap.ad.webProvider,
+        uri: snap.ad.uri,
+        mediaId: snap.ad.mediaId,
+        title: snap.ad.title,
+        artist: snap.ad.artist,
+        reason: snap.ad.reason,
+      });
+      send({
+        type: "playbackState",
+        hasSession: snap.hasSession,
+        isPlaying: snap.isPlaying,
+        uri: snap.ad.uri,
+        title: snap.ad.title,
+        kind: snap.ad.kind,
+        restrictions: snap.restrictions,
+        queue: snap.queue,
+        playlistOrder,
+      });
+      return snap;
+    }
+
+    return {
+      classifyAdSignals,
+      extractRestrictions,
+      readQueueEntries,
+      collectSnapshot,
+      capturePlaylistReference,
+      setShuffleVerified,
+      setRepeatVerified,
+      addToQueueVerified,
+      applyWebMute,
+      publishTelemetry,
+    };
+  }
+
+  const exported = {
+    classifyAdSignals,
+    extractRestrictions,
+    readQueueEntries,
+    createWebPlayerController,
+  };
+  root.SpotShieldPlaybackController = exported;
+  if (typeof module !== "undefined" && module.exports) module.exports = exported;
+})(typeof globalThis !== "undefined" ? globalThis : self);
+
+
 /* ==== runtime/spotshield-runtime.js ==== */
 /*
  * SpotShield Web — Main Page Runtime
@@ -2070,7 +2537,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
   // ------------------------------------------------------------------ Style manager
   const sheets = {};
   const lastCss = {};
-  const SHEET_ORDER = ["responsive", "colors", "theme", "hotfix", "snippets", "custom", "ui"];
+  const SHEET_ORDER = ["responsive", "ads", "colors", "theme", "hotfix", "snippets", "custom", "ui"];
   const supportsAdopted = typeof Document !== "undefined" && "adoptedStyleSheets" in Document.prototype && "replaceSync" in CSSStyleSheet.prototype;
   let importStyleEl = null;
   const importsBySlot = {};
@@ -2327,8 +2794,9 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
     });
   }
 
-  // ------------------------------------------------------------------ Crash-isolated Extension Loader
-  const guardBox = {};
+  // ------------------------------------------------------------------ Extension Execution Boundary
+  // Third-party extensions execute inside the origin-isolated ExtensionSandboxHost WebView
+  // (never in open.spotify.com's page context). Only first-party UI and diagnostics run here.
   function reportExtensionError(script, errorMsg) {
     state.extensionStatuses[script.id] = {
       id: script.id,
@@ -2340,59 +2808,19 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
     post("extensionError", state.extensionStatuses[script.id]);
   }
 
-  function runScript(script) {
-    return new Promise((resolve) => {
-      const tag = `spotshield-ext/${String(script.name).replace(/[^\w.-]+/g, "_")}.js`;
-      const label = String(script.name).replace(/["\\]/g, "");
-      const slot = "g" + Math.random().toString(36).slice(2);
-      guardBox[slot] = compat.createExtensionGuards(script);
-      root.__spotshieldGuards = guardBox;
-      root.__spotshieldOnExtError = (id, msg) => {
-        const target = (state.payload?.scripts || []).find((x) => x.id === id) || script;
-        reportExtensionError(target, msg);
-      };
-
-      const body = `(function(fetch,XMLHttpRequest,WebSocket,EventSource,localStorage,Spicetify){\n${script.code}\n}).apply(window,(function(g){var a=g["${slot}"];delete g["${slot}"];return a})(window.__spotshieldGuards));`;
-      const code = `try{\n${body}\n}catch(e){console.error("[SpotShield] extension \\"${label}\\" crashed:",e);window.__spotshieldOnExtError&&window.__spotshieldOnExtError(${JSON.stringify(script.id)},e&&e.message||String(e));}\n//# sourceURL=${tag}`;
-
-      try {
-        const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
-        const s = document.createElement("script");
-        s.src = url;
-        s.dataset.spotshieldExtension = script.id;
-        s.onload = () => {
-          URL.revokeObjectURL(url);
-          if (!state.extensionStatuses[script.id]) {
-            state.extensionStatuses[script.id] = { id: script.id, name: script.name, version: script.version || "1.0.0", status: "loaded", error: "" };
-          }
-          resolve(true);
+  function loadScripts(scripts) {
+    // Only built-in first-party state tracking runs here; user/Marketplace extensions
+    // execute exclusively in ExtensionSandboxHost under appassets.androidplatform.net.
+    for (const s of scripts || []) {
+      if (s && s.id && !state.extensionStatuses[s.id]) {
+        state.extensionStatuses[s.id] = {
+          id: s.id,
+          name: s.name,
+          version: s.version || "1.0.0",
+          status: "isolated",
+          error: "",
         };
-        s.onerror = () => {
-          URL.revokeObjectURL(url);
-          try {
-            (0, eval)(code);
-            if (!state.extensionStatuses[script.id]) {
-              state.extensionStatuses[script.id] = { id: script.id, name: script.name, version: script.version || "1.0.0", status: "loaded", error: "" };
-            }
-            resolve(true);
-          } catch (e) {
-            reportExtensionError(script, e && e.message);
-            resolve(false);
-          }
-        };
-        (document.head || document.documentElement).append(s);
-      } catch {
-        try { (0, eval)(code); resolve(true); } catch (e2) { reportExtensionError(script, e2 && e2.message); resolve(false); }
       }
-    });
-  }
-
-  async function loadScripts(scripts) {
-    const t0 = Date.now();
-    while (!state.react && Date.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 100));
-    for (const s of scripts) {
-      const ok = await runScript(s);
-      if (ok) state.loadedScriptIds.push(s.id);
     }
   }
 
@@ -2715,6 +3143,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
     ensureViewportMeta();
     setSheet("ui", UI_CSS);
     setSheet("responsive", pb.mobileResponsiveLayout !== false ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
+    setSheet("ads", (!safeMode && pb.hideUpgradeBanners !== false) ? AD_HIDE_CSS : "");
     installPlaybackSwipe(mobileView || (typeof window !== "undefined" && window.innerWidth <= 960));
     watchDOM(injectLibraryLikedPin);
     setSheet("colors", on ? payload.colorsCSS || "" : "");
@@ -2786,9 +3215,11 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
     version: VERSION,
     apply,
     state,
+    compat,
     recolorCSS,
     mapThemeCSS,
     diagnostics,
+    reportExtensionError,
     openLikedSongs,
     closeLikedSongs,
     injectLibraryLikedPin,
@@ -2815,13 +3246,54 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
   if (window.__spotshieldAndroidGlue) return;
   window.__spotshieldAndroidGlue = true;
 
+  let bridgePort = null;
+  const pendingMsgs = [];
+  const MAX_PENDING = 24;
+
   const send = (obj) => {
     try {
-      if (window.SpotShieldAndroid && typeof window.SpotShieldAndroid.post === "function") {
-        window.SpotShieldAndroid.post(JSON.stringify(obj));
+      const raw = JSON.stringify(obj);
+      if (bridgePort) {
+        bridgePort.postMessage(raw);
+      } else {
+        if (pendingMsgs.length >= MAX_PENDING) pendingMsgs.shift();
+        pendingMsgs.push(raw);
       }
     } catch {}
   };
+
+  window.addEventListener("message", (ev) => {
+    if (ev.origin !== "https://open.spotify.com") return;
+    if (ev.data === "__spotshield_channel__" && ev.ports && ev.ports[0]) {
+      if (bridgePort) try { bridgePort.close(); } catch {}
+      bridgePort = ev.ports[0];
+      bridgePort.onmessage = (mEv) => {
+        try {
+          const msg = JSON.parse(String(mEv.data || "{}"));
+          if (msg.type === "cmd" && msg.cmd) {
+            window.__spotshieldCommand?.(msg.cmd);
+          } else if (msg.type === "rpc") {
+            const c = window.__spotshield?.compat;
+            if (!c || typeof c.handleSandboxRpc !== "function") {
+              send({ type: "rpcResult", reqId: msg.reqId, error: "Player compat not ready" });
+              return;
+            }
+            c.handleSandboxRpc(msg.op, msg.args || {}, msg.permissions || [], (handlerId) => {
+              send({ type: "rpcResult", uiClick: handlerId });
+            }).then((result) => {
+              send({ type: "rpcResult", reqId: msg.reqId, result });
+            }).catch((err) => {
+              send({ type: "rpcResult", reqId: msg.reqId, error: err && err.message ? err.message : String(err) });
+            });
+          }
+        } catch {}
+      };
+      bridgePort.start();
+      while (pendingMsgs.length) {
+        bridgePort.postMessage(pendingMsgs.shift());
+      }
+    }
+  });
 
   window.__spotshieldHost = (json) => {
     try {
@@ -2838,12 +3310,78 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
   };
   window.__spectraAndroidApply = window.__spotshieldAndroidApply;
 
-  // Lightweight MediaSession lock-screen / Bluetooth command forwarder
+  const controller = globalThis.SpotShieldPlaybackController
+    ? globalThis.SpotShieldPlaybackController.createWebPlayerController({ send: sendPlaybackDelta })
+    : null;
+
+  let lastTrackKey = "";
+  let lastAdKey = "";
+  let lastPlaybackKey = "";
+  let lastDiagKey = "";
+  let lastButton = null;
+  let hookedPlayerEvents = false;
+  let lastControlResult = null;
+
+  function sendPlaybackDelta(obj) {
+    if (!obj || typeof obj !== "object") return;
+    if (obj.type === "adState") {
+      const aKey = [obj.kind, obj.isPlaying, obj.uri, obj.title, obj.explicitAd].join("\u0001");
+      if (aKey === lastAdKey) return;
+      lastAdKey = aKey;
+      send(obj);
+      return;
+    }
+    if (obj.type === "playbackState") {
+      const payload = lastControlResult ? Object.assign({ lastControlResult }, obj) : obj;
+      const pKey = JSON.stringify(payload);
+      if (pKey === lastPlaybackKey) return;
+      lastPlaybackKey = pKey;
+      send(payload);
+      return;
+    }
+    send(obj);
+  }
+
+  function refreshPlaybackSoon() {
+    if (controller) controller.publishTelemetry().catch(() => {});
+  }
+
+  // Lightweight MediaSession lock-screen / Bluetooth + Verified Playback command forwarder
   window.__spotshieldCommand = (cmd) => {
     const action = typeof cmd === "string" ? cmd : (cmd && cmd.action) || "";
     try {
       if (action === "openLikedSongs") {
         window.__spotshield?.openLikedSongs?.();
+        return;
+      }
+      if (action === "mute-web") {
+        controller?.applyWebMute?.(true);
+        return;
+      }
+      if (action === "unmute-web") {
+        controller?.applyWebMute?.(false);
+        return;
+      }
+      if (action === "cmd-refresh-playback") {
+        refreshPlaybackSoon();
+        return;
+      }
+      if (action === "cmd-shuffle-on" && controller) {
+        controller.setShuffleVerified(true).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
+        return;
+      }
+      if (action === "cmd-shuffle-off" && controller) {
+        controller.setShuffleVerified(false).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
+        return;
+      }
+      if (action.startsWith("cmd-repeat-") && controller) {
+        const mode = parseInt(action.substring(11), 10) || 0;
+        controller.setRepeatVerified(mode).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
+        return;
+      }
+      if (action.startsWith("cmd-add-queue:") && controller) {
+        const uri = action.substring(14);
+        controller.addToQueueVerified(uri).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
         return;
       }
       const S = window.Spicetify;
@@ -2861,11 +3399,6 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
       }
     } catch {}
   };
-
-  let lastTrackKey = "";
-  let lastDiagKey = "";
-  let lastButton = null;
-  let hookedPlayerEvents = false;
 
   function pushTrack() {
     const S = window.Spicetify;
@@ -2888,6 +3421,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Lightweight Mobile
     if (key !== lastTrackKey) {
       lastTrackKey = key;
       send(info);
+      refreshPlaybackSoon();
     }
   }
 

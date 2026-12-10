@@ -49,6 +49,20 @@ const RULES = [
     regex: /android:allowBackup\s*=\s*["']true["']/g,
     message: "android:allowBackup should remain false so cookies/prefs are excluded from cloud backup",
   },
+  {
+    id: "NO_UNTRUSTED_JAVASCRIPT_INTERFACE",
+    severity: "HIGH",
+    regex: /\baddJavascriptInterface\s*\(/g,
+    allowedFiles: new Set(["app/src/main/java/com/spotshield/app/MainActivity.kt"]),
+    message: "addJavascriptInterface is only allowed on isolated local Dashboard WebView",
+  },
+  {
+    id: "NO_INLINE_SCRIPT_IN_SANDBOX_HTML",
+    severity: "HIGH",
+    regex: /<script(?![^>]*\bsrc=)[^>]*>/gi,
+    allowedFiles: new Set([]),
+    message: "Inline <script> tags violate strict CSP isolation",
+  },
 ];
 
 function walkFiles(dir, out = []) {
@@ -73,11 +87,22 @@ export function runSecurityScan() {
     if (rel === "scripts/security-scan.mjs") continue;
     const text = fs.readFileSync(file, "utf8");
     for (const rule of RULES) {
+      if (rule.allowedFiles && rule.allowedFiles.has(rel)) continue;
       const m = text.match(rule.regex);
       if (m && m.length) {
         findings.push({ file: rel, rule: rule.id, severity: rule.severity, message: rule.message, matches: m.length });
       }
     }
+  }
+  const gradleBuild = fs.readFileSync(path.join(ROOT, "app", "build.gradle.kts"), "utf8");
+  if (!/isDebuggable\s*=\s*false/.test(gradleBuild) || !/isMinifyEnabled\s*=\s*true/.test(gradleBuild)) {
+    findings.push({
+      file: "app/build.gradle.kts",
+      rule: "REQUIRE_RELEASE_HARDENING",
+      severity: "HIGH",
+      message: "Release buildType must explicitly set isDebuggable = false and isMinifyEnabled = true",
+      matches: 1,
+    });
   }
   return { filesScanned: files.length, findings };
 }

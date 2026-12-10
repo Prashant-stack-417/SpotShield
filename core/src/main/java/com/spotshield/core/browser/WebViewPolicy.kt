@@ -12,6 +12,7 @@ object WebViewPolicy {
     const val PLAYER_URL = "https://open.spotify.com/"
     const val DASHBOARD_ASSET_HOST = "appassets.androidplatform.net"
     const val DASHBOARD_URL = "https://$DASHBOARD_ASSET_HOST/ui/marketplace/index.html"
+    const val SANDBOX_URL = "https://$DASHBOARD_ASSET_HOST/ui/ext-sandbox.html"
 
     private val ALLOWED_PLAYER_DOMAINS = setOf(
         "spotify.com",

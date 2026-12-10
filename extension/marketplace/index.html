@@ -199,10 +199,30 @@
         <div class="settings-group">
           <h2>Background Playback &amp; Audio (OnePlus 11 / OxygenOS)</h2>
           <div class="settings">
+            <label class="setting"><div><strong>Audio Advertisement Muting Fallback</strong><small>Silences WebView audio during detected Spotify Free ad breaks and restores volume immediately afterward.</small></div><input type="checkbox" class="switch" data-pb="adMutingEnabled"></label>
+            <label class="setting"><div><strong>OS Media Stream Volume Fallback</strong><small>Also mutes Android <code>STREAM_MUSIC</code> during ads if EME playback ignores in-page muting (with 180s watchdog restore).</small></div><input type="checkbox" class="switch" data-pb="streamMuteFallback"></label>
+            <label class="setting"><div><strong>Hide Non-Audio Upgrade &amp; Banner Ads</strong><small>Hides visual upsell banners without blocking player buttons or DRM.</small></div><input type="checkbox" class="switch" data-pb="hideUpgradeBanners"></label>
             <label class="setting"><div><strong>Background Media Foreground Service</strong><small>Keep WebView audio playing with screen off and expose lock-screen + Bluetooth media controls.</small></div><input type="checkbox" class="switch" data-pb="backgroundPlayback"></label>
             <label class="setting"><div><strong>Pause When Audio Output Disconnects</strong><small>Automatically pause playback when Bluetooth earbuds or wired headphones unplug (<code>AUDIO_BECOMING_NOISY</code>).</small></div><input type="checkbox" class="switch" data-pb="pauseOnNoisyAudio"></label>
             <label class="setting"><div><strong>Resume on Headphone Reconnect</strong><small>Resume playback automatically if headphones reconnect after an unplug pause.</small></div><input type="checkbox" class="switch" data-pb="resumeOnHeadphones"></label>
             <div class="setting"><div><strong>OxygenOS Battery Optimization</strong><small>Set SpotShield Web battery usage to Unrestricted / Allow background activity on OnePlus 11.</small></div><button class="btn ghost small" id="open-battery-settings">App Info</button></div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h2>Playback Verification, Queue &amp; Capabilities</h2>
+          <div class="panel">
+            <div class="panel-head"><h2>Live Spotify Session Audit</h2><button class="btn ghost small" id="refresh-playback-audit">Refresh</button></div>
+            <div class="panel-body">
+              <div class="row-gap wrap" style="margin-bottom:10px">
+                <button class="btn ghost small" id="audit-shuffle-off">Shuffle OFF (Verify)</button>
+                <button class="btn ghost small" id="audit-shuffle-on">Shuffle ON (Verify)</button>
+                <button class="btn ghost small" id="audit-repeat-0">Repeat OFF</button>
+                <button class="btn ghost small" id="audit-repeat-1">Repeat ALL</button>
+                <button class="btn ghost small" id="audit-repeat-2">Repeat ONE</button>
+              </div>
+              <pre id="playback-audit-box" class="mono small" style="white-space:pre-wrap;margin:0"></pre>
+            </div>
           </div>
         </div>
 

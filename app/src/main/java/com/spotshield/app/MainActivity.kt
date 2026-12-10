@@ -61,9 +61,8 @@ class MainActivity : Activity(), PlayerHost.Ui {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SpotShieldStore.get(this)
-        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            WebView.setWebContentsDebuggingEnabled(true)
-        }
+        val isDebugBuild = BuildConfig.DEBUG && (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        WebView.setWebContentsDebuggingEnabled(isDebugBuild)
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -409,6 +408,14 @@ class MainActivity : Activity(), PlayerHost.Ui {
                     }
                     "getDiagnostics" -> {
                         JSONObject().put("text", player.buildDiagnosticsText()).toString()
+                    }
+                    "getPlaybackAudit" -> {
+                        player.buildPlaybackAuditJson().toString()
+                    }
+                    "playerCommand" -> {
+                        val cmd = msg.optString("cmd", "")
+                        if (cmd.isNotBlank()) player.dispatchCommand(cmd)
+                        JSONObject().put("ok", cmd.isNotBlank()).toString()
                     }
                     "openBatterySettings" -> {
                         main.post { openBatteryOptimizationSettings() }

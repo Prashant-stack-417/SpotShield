@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const Compat = require("../../extension/compatibility/spicetify-api.js");
+const Sandbox = require("../../extension/compatibility/extension-sandbox.js");
+const Controller = require("../../extension/playback/web-player-controller.js");
 
 function makeMinimalDocument() {
   return {
@@ -321,5 +323,135 @@ test("SpotShield runtime sets device-width viewport and skips tracks on horizont
     globalThis.location = prevLoc;
     globalThis.Spicetify = prevSpicetify;
     globalThis.MutationObserver = prevObs;
+  }
+});
+
+test("ExtensionSandbox isolates cookies, native bridges, auth tokens, eval, and unauthorized RPCs", async () => {
+  const sent = [];
+  const errors = [];
+  let sandbox;
+  sandbox = Sandbox.createExtensionSandbox({
+    post: (m) => {
+      sent.push(m);
+      if (m.type === "rpc" && m.op === "player.next") {
+        setImmediate(() => sandbox.handleHostMessage({ type: "rpcResult", reqId: m.reqId, result: true }));
+      }
+    },
+    onError: (ext, msg) => errors.push({ id: ext.id, msg }),
+    initialPlayerState: { item: { uri: "spotify:track:t1", name: "Track 1" }, isPaused: false, shuffle: true, repeat: 1 },
+  });
+
+  // Malicious extension attempting cookie/bridge/token/eval theft must be completely isolated
+  const ok = sandbox.runExtension({
+    id: "ext-probe",
+    name: "Security Probe",
+    permissions: ["interface"],
+    code: `
+      document.cookie = "steal=1";
+      if (document.cookie !== "") throw new Error("cookie leaked");
+      if (typeof SpotShieldAndroid !== "undefined" || typeof window.SpotShieldAndroid !== "undefined" || typeof globalThis.__spotshield !== "undefined") {
+        throw new Error("bridge or runtime leaked");
+      }
+      let evalBlocked = false;
+      try { eval("1+1"); } catch (e) { evalBlocked = true; }
+      if (!evalBlocked) throw new Error("eval not blocked");
+      let authBlocked = false;
+      try { const x = Spicetify.Platform.AuthorizationAPI; } catch (e) { authBlocked = true; }
+      if (!authBlocked) throw new Error("AuthorizationAPI not blocked");
+      let playbackDenied = false;
+      try { Spicetify.Player.next(); } catch (e) { playbackDenied = true; }
+      if (!playbackDenied) throw new Error("Player.next allowed without playback permission");
+      Spicetify.showNotification("probe ran");
+    `,
+  });
+  assert.equal(ok, true);
+  assert.equal(errors.length, 0);
+  assert.ok(sent.some((m) => m.type === "rpc" && m.op === "ui.notify"));
+
+  const env = sandbox.buildScopedApi({ id: "ext-2", name: "EnvCheck", permissions: ["playback"] });
+  assert.equal(env.safeDoc.cookie, "");
+  assert.equal(env.safeWin.SpotShieldAndroid, undefined);
+  assert.equal(env.safeWin.__spotshield, undefined);
+  assert.throws(() => env.safeWin.eval("1"), /disabled/i);
+  assert.throws(() => env.spicetify.Platform.AuthorizationAPI, /tokens protected/i);
+  assert.throws(() => env.spicetify.Platform.Session, /tokens protected/i);
+  await assert.rejects(() => env.spicetify.CosmosAsync.get("https://api.spotify.com/v1/me"), /Protected endpoint/i);
+
+  const nextRes = await env.spicetify.Player.next();
+  assert.equal(nextRes, true);
+  assert.ok(sent.some((m) => m.type === "rpc" && m.op === "player.next"));
+});
+
+test("PlaybackController honestly verifies Spotify Free shuffle, repeat, queue restrictions, and ad muting", async () => {
+  const prevDoc = globalThis.document;
+  const media = { muted: false };
+  globalThis.document = {
+    querySelector: () => null,
+    querySelectorAll: (sel) => (sel === "audio, video" ? [media] : []),
+  };
+  try {
+    let shuffleCalls = 0;
+    let state = {
+      isPaused: false,
+      item: { uri: "spotify:track:1", name: "Track One", type: "track", metadata: { title: "Track One" } },
+      shuffle: true,
+      repeat: 1,
+      restrictions: {
+        disallowTogglingShuffleReasons: ["mft_disallow"],
+        disallowTogglingRepeatContextReasons: [],
+        disallowTogglingRepeatTrackReasons: ["premium_only"],
+        disallowInsertingIntoNextTracksReasons: ["premium_only"],
+        disallowViewingQueueReasons: [],
+      },
+      nextTracks: [{ uri: "spotify:track:2", name: "Up Next", artists: [{ name: "Artist 2" }] }],
+    };
+    let vol = 0.8;
+    const playerApi = {
+      getState: () => state,
+      setShuffle: (b) => { shuffleCalls++; state.shuffle = b; },
+      setRepeat: (m) => { state.repeat = m; },
+      getQueue: async () => ({ nextUp: state.nextTracks }),
+      addToQueue: async () => { throw new Error("Should not call when restricted"); },
+    };
+    const ctrl = Controller.createWebPlayerController({
+      getPlatform: () => ({ PlayerAPI: playerApi, PlaybackAPI: { _volume: vol, setVolume: (v) => { vol = v; } } }),
+      getPlayer: () => ({}),
+    });
+
+    // Ad classification checks
+    assert.equal(ctrl.classifyAdSignals({ item: { uri: "spotify:ad:99", type: "ad", metadata: { is_advertisement: true } } }).kind, "AD");
+    assert.equal(ctrl.classifyAdSignals(state).kind, "CONTENT");
+
+    // Shuffle OFF blocked on Free tier -> must report PREMIUM_RESTRICTED and NOT call setShuffle
+    const resShuffle = await ctrl.setShuffleVerified(false, 0);
+    assert.equal(resShuffle.ok, false);
+    assert.equal(resShuffle.status, "PREMIUM_RESTRICTED");
+    assert.equal(shuffleCalls, 0);
+
+    // Repeat ONE blocked on Free tier, Repeat ALL succeeds
+    const resRepOne = await ctrl.setRepeatVerified(2, 0);
+    assert.equal(resRepOne.ok, false);
+    assert.equal(resRepOne.status, "PREMIUM_RESTRICTED");
+    const resRepAll = await ctrl.setRepeatVerified(1, 0);
+    assert.equal(resRepAll.ok, true);
+    assert.equal(resRepAll.status, "SUPPORTED");
+
+    // Queue reads real nextUp without fake local writes when insert is disallowed
+    const q = await ctrl.readQueueEntries(playerApi, state);
+    assert.equal(q.length, 1);
+    assert.equal(q[0].title, "Up Next");
+    const qAdd = await ctrl.addToQueueVerified("spotify:track:3");
+    assert.equal(qAdd.ok, false);
+    assert.equal(qAdd.status, "PREMIUM_RESTRICTED");
+
+    // Ad Mute & Restore mutes media + PlaybackAPI and restores volume cleanly
+    assert.equal(ctrl.applyWebMute(true), true);
+    assert.equal(media.muted, true);
+    assert.equal(vol, 0);
+    assert.equal(ctrl.applyWebMute(false), true);
+    assert.equal(media.muted, false);
+    assert.equal(vol, 0.8);
+  } finally {
+    globalThis.document = prevDoc;
   }
 });

@@ -20,10 +20,11 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebMessage
+import android.webkit.WebMessagePort
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -35,12 +36,25 @@ import com.spotshield.core.authentication.AuthSessionPolicy
 import com.spotshield.core.browser.WebViewPolicy
 import com.spotshield.core.diagnostics.DiagnosticsSnapshot
 import com.spotshield.core.security.BridgeSecurityPolicy
+import com.spotshield.modules.ads.AdDetector
+import com.spotshield.modules.ads.AdMuteCoordinatorLogic
+import com.spotshield.modules.mediasession.PlaybackCapabilities
+import com.spotshield.modules.mediasession.PlaybackCapabilities.ControlStatus
+import com.spotshield.modules.mediasession.PlaybackCapabilities.QueueEntry
+import com.spotshield.modules.mediasession.PlaybackCapabilities.SessionSnapshot
+import com.spotshield.modules.mediasession.PlaybackCapabilities.WebRestrictions
+import com.spotshield.modules.queue.QueueInspector
+import com.spotshield.modules.shuffle.ShuffleOrderVerifier
+import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 
 /**
  * Owns the long-lived official Spotify Web Player WebView inside a MutableContextWrapper
- * so music playback continues uninterrupted across Activity lifecycle changes.
+ * and routes third-party extensions exclusively through ExtensionSandboxHost.
+ *
+ * Uses WebMessageChannel (API 28+) instead of addJavascriptInterface on open.spotify.com
+ * so third-party code cannot inspect or invoke a global native bridge object.
  */
 class PlayerHost private constructor(activity: Activity) {
 
@@ -57,12 +71,67 @@ class PlayerHost private constructor(activity: Activity) {
 
     private var ui: Ui? = null
     private val web: WebView = WebView(contextWrapper)
+    private var playerPort: WebMessagePort? = null
     private var defaultWebViewUa: String = ""
     private var currentUaMode: WebViewPolicy.UserAgentMode = WebViewPolicy.UserAgentMode.MOBILE_VIEW
     private var usingAuthUa: Boolean = false
     private var authPopupDialog: Dialog? = null
     private var authPopupWeb: WebView? = null
     private var showedGoogleHelp: Boolean = false
+
+    private val volumeGuard = SpotShieldApp.createVolumeGuard(appContext)
+    private val adMuteCoordinator = AdMuteCoordinatorLogic(
+        volumeGuard,
+        object : AdMuteCoordinatorLogic.WebMuteBridge {
+            override fun setWebViewMuted(muted: Boolean): Boolean {
+                dispatchCommand(if (muted) "mute-web" else "unmute-web")
+                return true
+            }
+        }
+    )
+    private val shuffleOrderVerifier = ShuffleOrderVerifier(maxHistory = 20)
+    private var watchdogScheduled = false
+
+    private val sandboxStatuses = HashMap<String, JSONObject>()
+    private val sandboxHost: ExtensionSandboxHost = ExtensionSandboxHost(
+        appContext,
+        object : ExtensionSandboxHost.Callback {
+            override fun onSandboxError(extId: String, name: String, error: String) {
+                lastExtensionError = "$name: $error"
+                if (extId.isNotBlank()) {
+                    sandboxStatuses[extId] = JSONObject()
+                        .put("id", extId)
+                        .put("name", name)
+                        .put("status", "crashed")
+                        .put("error", error)
+                }
+            }
+
+            override fun onSandboxStatus(status: JSONObject) {
+                val id = status.optString("id", "")
+                if (id.isNotBlank()) sandboxStatuses[id] = status
+            }
+
+            override fun onForwardRpc(
+                reqId: String,
+                extId: String,
+                op: String,
+                args: JSONObject,
+                permissions: Set<String>
+            ) {
+                main.post {
+                    val payload = JSONObject()
+                        .put("type", "rpc")
+                        .put("reqId", reqId)
+                        .put("extId", extId)
+                        .put("op", op)
+                        .put("args", args)
+                        .put("permissions", JSONArray(permissions.toList()))
+                    postToPlayerPort(payload)
+                }
+            }
+        }
+    )
 
     @Volatile
     private var hasSession: Boolean = false
@@ -72,6 +141,17 @@ class PlayerHost private constructor(activity: Activity) {
 
     @Volatile
     private var lastExtensionError: String = ""
+
+    private var currentAdKind: AdDetector.Kind = AdDetector.Kind.UNKNOWN
+    private var currentAdReason: String = ""
+    private var latestTrack: PlaybackService.Track = PlaybackService.Track()
+    private var latestCapabilities = PlaybackCapabilities.evaluate(SessionSnapshot(hasSession = false))
+    private var latestQueueState = QueueInspector.QueueState()
+    private var latestRestrictions = WebRestrictions()
+    private var latestShuffleEnabled = false
+    private var latestSmartShuffleEnabled = false
+    private var latestRepeatMode = 0
+    private var latestLastControlResult: JSONObject? = null
 
     init {
         configureWebView()
@@ -93,8 +173,6 @@ class PlayerHost private constructor(activity: Activity) {
         settings.javaScriptCanOpenWindowsAutomatically = true
         settings.setSupportMultipleWindows(true)
         settings.useWideViewPort = true
-        settings.loadWithOverviewMode = true
-        settings.textZoom = 105
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
@@ -112,7 +190,6 @@ class PlayerHost private constructor(activity: Activity) {
         web.isFocusableInTouchMode = true
         web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         web.setBackgroundColor(Color.BLACK)
-        web.addJavascriptInterface(Bridge(), "SpotShieldAndroid")
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -152,18 +229,18 @@ class PlayerHost private constructor(activity: Activity) {
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                if (WebViewPolicy.isPlayerUrl(url)) injectRuntime()
+                if (WebViewPolicy.isPlayerUrl(url)) injectRuntime(installChannel = false)
             }
 
             override fun onPageCommitVisible(view: WebView, url: String?) {
-                if (WebViewPolicy.isPlayerUrl(url)) injectRuntime()
+                if (WebViewPolicy.isPlayerUrl(url)) injectRuntime(installChannel = true)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 if (WebViewPolicy.isPlayerUrl(url)) {
                     usingAuthUa = false
                     flushCookies()
-                    injectRuntime()
+                    injectRuntime(installChannel = true)
                 } else if (WebViewPolicy.isAuthUrl(url)) {
                     flushCookies()
                     checkGoogleOAuthBlock(view, url)
@@ -240,6 +317,35 @@ class PlayerHost private constructor(activity: Activity) {
             override fun onCloseWindow(window: WebView?) {
                 dismissAuthPopup()
             }
+        }
+    }
+
+    private fun attachWebMessageChannel() {
+        if (!WebViewPolicy.isPlayerUrl(web.url)) return
+        try {
+            playerPort?.close()
+            val ports = web.createWebMessageChannel()
+            val local = ports[0]
+            val remote = ports[1]
+            playerPort = local
+            local.setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
+                override fun onMessage(port: WebMessagePort, message: WebMessage?) {
+                    handleBridgeMessage(message?.data)
+                }
+            }, main)
+            web.postWebMessage(
+                WebMessage("__spotshield_channel__", arrayOf(remote)),
+                Uri.parse(WebViewPolicy.PLAYER_URL)
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to install player WebMessageChannel", e)
+        }
+    }
+
+    private fun postToPlayerPort(obj: JSONObject) {
+        try {
+            playerPort?.postMessage(WebMessage(obj.toString()))
+        } catch (_: Exception) {
         }
     }
 
@@ -369,12 +475,17 @@ class PlayerHost private constructor(activity: Activity) {
         if (PlaybackService.isPlaying()) {
             contextWrapper.setBaseContext(appContext)
         } else {
+            adMuteCoordinator.restoreAll()
             destroyHost()
         }
     }
 
     private fun destroyHost() {
         dismissAuthPopup()
+        adMuteCoordinator.restoreAll()
+        try { playerPort?.close() } catch (_: Exception) {}
+        playerPort = null
+        sandboxHost.destroy()
         web.destroy()
         synchronized(Companion) {
             if (instance === this) instance = null
@@ -416,18 +527,38 @@ class PlayerHost private constructor(activity: Activity) {
         return true
     }
 
-    fun injectRuntime() {
+    fun injectRuntime(installChannel: Boolean = true) {
         val js = bundleScript ?: return
-        web.evaluateJavascript(js, null)
-        pushState()
+        web.evaluateJavascript(js) {
+            if (installChannel) attachWebMessageChannel()
+            pushState()
+        }
     }
 
     fun pushState() {
+        val stateObj = store.opt("state") as? JSONObject
+        val safeMode = stateObj?.optJSONObject("safety")?.optBoolean("safeMode", false) ?: false
+        val enabled = stateObj?.optBoolean("enabled", true) ?: true
+
+        // Sync consented extensions strictly into isolated ExtensionSandboxHost (never open.spotify.com).
+        sandboxHost.syncExtensions(stateObj, safeMode, enabled)
+
         if (!WebViewPolicy.isPlayerUrl(web.url)) return
         try {
-            val stateObj = store.opt("state") as? JSONObject
             val safeState = if (stateObj != null) JSONObject(stateObj.toString()) else JSONObject()
             safeState.optJSONObject("options")?.remove("githubToken")
+            // Strip third-party extension code before pushing state into open.spotify.com.
+            val extArr = safeState.optJSONArray("extensions")
+            if (extArr != null) {
+                val scrubbed = JSONArray()
+                for (i in 0 until extArr.length()) {
+                    val item = extArr.optJSONObject(i) ?: continue
+                    val copy = JSONObject(item.toString())
+                    copy.put("code", "")
+                    scrubbed.put(copy)
+                }
+                safeState.put("extensions", scrubbed)
+            }
             val cssMapJson = (store.opt("cssMap") as? JSONObject)?.optJSONObject("map")?.toString() ?: "null"
             val remoteJson = (store.opt("remote") as? JSONObject)?.optJSONObject("data")?.toString() ?: "null"
             val script = "window.__spotshieldAndroidApply&&window.__spotshieldAndroidApply($safeState,$cssMapJson,$remoteJson)"
@@ -439,12 +570,291 @@ class PlayerHost private constructor(activity: Activity) {
 
     fun dispatchCommand(cmd: String) {
         main.post {
-            val quoted = JSONObject.quote(cmd)
-            web.evaluateJavascript(
-                "window.__spotshieldCommand&&window.__spotshieldCommand($quoted)",
-                null
+            if (playerPort != null && WebViewPolicy.isPlayerUrl(web.url)) {
+                postToPlayerPort(JSONObject().put("type", "cmd").put("cmd", cmd))
+            } else {
+                val quoted = JSONObject.quote(cmd)
+                web.evaluateJavascript(
+                    "window.__spotshieldCommand&&window.__spotshieldCommand($quoted)",
+                    null
+                )
+            }
+        }
+    }
+
+    private fun handleBridgeMessage(json: String?) {
+        if (json.isNullOrBlank()) return
+        try {
+            val msg = JSONObject(json)
+            val type = msg.optString("type", "")
+            if (!BridgeSecurityPolicy.isAllowedPlayerMessageType(type)) return
+
+            when (type) {
+                "chrome" -> {
+                    val visible = msg.optBoolean("spectraButton", false)
+                    ui?.setSpotShieldButtonPresent(visible)
+                }
+                "openDashboard" -> ui?.showDashboard(true)
+                "track" -> handleTrackMessage(msg)
+                "adState" -> handleAdStateMessage(msg)
+                "playbackState" -> handlePlaybackStateMessage(msg)
+                "diagnostics" -> latestRuntimeDiagnostics = msg.optJSONObject("diagnostics") ?: JSONObject()
+                "extensionError" -> {
+                    val extName = BridgeSecurityPolicy.clipText(msg.optString("name", "unknown"), 80)
+                    val err = AuthSessionPolicy.redactSensitiveText(
+                        BridgeSecurityPolicy.clipText(msg.optString("error", ""), 200)
+                    )
+                    lastExtensionError = "$extName: $err"
+                }
+                "rpcResult" -> {
+                    val uiClick = msg.optString("uiClick", "")
+                    if (uiClick.isNotBlank()) {
+                        sandboxHost.dispatchUiClick(uiClick)
+                    } else {
+                        val reqId = msg.optString("reqId", "")
+                        val err = msg.optString("error", "").takeIf { it.isNotBlank() }
+                        sandboxHost.sendRpcResult(reqId, msg.opt("result"), err)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Ignored malformed bridge message", e)
+        }
+    }
+
+    private fun handleTrackMessage(msg: JSONObject) {
+        hasSession = true
+        val title = BridgeSecurityPolicy.clipText(msg.optString("title", ""), 200)
+        val artist = BridgeSecurityPolicy.clipText(msg.optString("artist", ""), 200)
+        val album = BridgeSecurityPolicy.clipText(msg.optString("album", ""), 200)
+        val artUrl = BridgeSecurityPolicy.sanitizeImageUrl(msg.optString("art", ""))
+        val playing = msg.optBoolean("playing", false)
+        val durationMs = msg.optLong("duration", 0L).coerceAtLeast(0L)
+        val positionMs = msg.optLong("position", 0L).coerceAtLeast(0L)
+
+        latestTrack = PlaybackService.Track(
+            title = title,
+            artist = artist,
+            album = album,
+            artUrl = artUrl,
+            playing = playing,
+            inAdMuted = adMuteCoordinator.state.inAdBreak && (adMuteCoordinator.state.webMuted || adMuteCoordinator.state.streamMuted),
+            durationMs = durationMs,
+            positionMs = positionMs
+        )
+        PlaybackService.update(appContext, latestTrack)
+
+        sandboxHost.pushPlayerState(
+            JSONObject()
+                .put("isPaused", !playing)
+                .put("duration", durationMs)
+                .put("positionAsOfTimestamp", positionMs)
+                .put("shuffle", latestShuffleEnabled)
+                .put("repeat", latestRepeatMode)
+                .put(
+                    "item",
+                    JSONObject()
+                        .put("name", title)
+                        .put("artists", JSONArray().put(JSONObject().put("name", artist)))
+                        .put(
+                            "album",
+                            JSONObject()
+                                .put("name", album)
+                                .put("images", if (artUrl.isNotEmpty()) JSONArray().put(JSONObject().put("url", artUrl)) else JSONArray())
+                        )
+                )
+        )
+    }
+
+    private fun handleAdStateMessage(msg: JSONObject) {
+        val signal = AdDetector.Signal(
+            title = BridgeSecurityPolicy.clipText(msg.optString("title", ""), 200),
+            artist = BridgeSecurityPolicy.clipText(msg.optString("artist", ""), 200),
+            mediaId = BridgeSecurityPolicy.clipText(msg.optString("mediaId", ""), 120),
+            uri = BridgeSecurityPolicy.clipText(msg.optString("uri", ""), 120),
+            explicitAd = msg.optBoolean("explicitAd", false),
+            webItemType = BridgeSecurityPolicy.clipText(msg.optString("webItemType", ""), 32),
+            webProvider = BridgeSecurityPolicy.clipText(msg.optString("webProvider", ""), 32)
+        )
+        val cls = AdDetector.classifyDetailed(signal)
+        currentAdKind = cls.kind
+        currentAdReason = cls.reason
+
+        val cfg = store.readPlaybackConfig()
+        val isPlaying = msg.optBoolean("isPlaying", latestTrack.playing)
+        val muteState = adMuteCoordinator.onEvaluation(
+            mutingEnabled = cfg.adMutingEnabled,
+            streamFallbackEnabled = cfg.streamMuteFallback,
+            isPlaying = isPlaying,
+            kind = cls.kind,
+            nowMs = System.currentTimeMillis()
+        )
+        if (muteState.inAdBreak) {
+            scheduleAdWatchdog(isPlaying)
+        }
+        latestTrack = latestTrack.copy(inAdMuted = muteState.inAdBreak && (muteState.webMuted || muteState.streamMuted))
+        PlaybackService.update(appContext, latestTrack)
+    }
+
+    private fun scheduleAdWatchdog(isPlaying: Boolean) {
+        if (watchdogScheduled) return
+        watchdogScheduled = true
+        main.postDelayed({
+            watchdogScheduled = false
+            val st = adMuteCoordinator.state
+            if (!st.inAdBreak) return@postDelayed
+            val cfg = store.readPlaybackConfig()
+            val updated = adMuteCoordinator.onEvaluation(
+                mutingEnabled = cfg.adMutingEnabled,
+                streamFallbackEnabled = cfg.streamMuteFallback,
+                isPlaying = isPlaying,
+                kind = currentAdKind,
+                nowMs = System.currentTimeMillis()
+            )
+            if (updated.inAdBreak && (updated.webMuted || updated.streamMuted)) {
+                scheduleAdWatchdog(isPlaying)
+            } else {
+                latestTrack = latestTrack.copy(inAdMuted = false)
+                PlaybackService.update(appContext, latestTrack)
+            }
+        }, 2_000L)
+    }
+
+    private fun handlePlaybackStateMessage(msg: JSONObject) {
+        hasSession = msg.optBoolean("hasSession", hasSession)
+        val isPlaying = msg.optBoolean("isPlaying", latestTrack.playing)
+        val uri = BridgeSecurityPolicy.clipText(msg.optString("uri", ""), 120)
+        val title = BridgeSecurityPolicy.clipText(msg.optString("title", ""), 200)
+
+        msg.optJSONObject("lastControlResult")?.let { latestLastControlResult = it }
+
+        val restObj = msg.optJSONObject("restrictions") ?: JSONObject()
+        latestShuffleEnabled = restObj.optBoolean("shuffleEnabled", false)
+        latestSmartShuffleEnabled = restObj.optBoolean("smartShuffleEnabled", false)
+        latestRepeatMode = restObj.optInt("repeatMode", 0)
+        val contextUri = BridgeSecurityPolicy.clipText(restObj.optString("contextUri", ""), 120)
+
+        fun reasons(key: String): List<String> {
+            val a = restObj.optJSONArray(key) ?: return emptyList()
+            return (0 until a.length()).mapNotNull { i -> a.optString(i, "").takeIf { it.isNotBlank() } }
+        }
+
+        latestRestrictions = WebRestrictions(
+            disallowShuffleReasons = reasons("disallowShuffleReasons"),
+            disallowRepeatContextReasons = reasons("disallowRepeatContextReasons"),
+            disallowRepeatTrackReasons = reasons("disallowRepeatTrackReasons"),
+            disallowSkipNextReasons = reasons("disallowSkipNextReasons"),
+            disallowSkipPrevReasons = reasons("disallowSkipPrevReasons"),
+            disallowSeekReasons = reasons("disallowSeekReasons"),
+            disallowInsertQueueReasons = reasons("disallowInsertQueueReasons"),
+            disallowViewQueueReasons = reasons("disallowViewQueueReasons")
+        )
+
+        val plArr = msg.optJSONArray("playlistOrder")
+        if (plArr != null && plArr.length() >= 3) {
+            val order = (0 until plArr.length()).mapNotNull { i -> plArr.optString(i, "").takeIf { it.isNotBlank() } }
+            shuffleOrderVerifier.setReferencePlaylistOrder(order)
+        }
+        shuffleOrderVerifier.record(
+            uri = uri,
+            label = title,
+            kind = currentAdKind,
+            shuffleEnabled = latestShuffleEnabled,
+            smartShuffleEnabled = latestSmartShuffleEnabled,
+            contextUri = contextUri
+        )
+
+        val qArr = msg.optJSONArray("queue")
+        val queueEntries = ArrayList<QueueEntry>()
+        if (qArr != null) {
+            for (i in 0 until qArr.length()) {
+                val item = qArr.optJSONObject(i) ?: continue
+                queueEntries.add(
+                    QueueEntry(
+                        queueId = item.optLong("queueId", (i + 1).toLong()),
+                        uri = BridgeSecurityPolicy.clipText(item.optString("uri", ""), 120),
+                        title = BridgeSecurityPolicy.clipText(item.optString("title", "Track"), 120),
+                        subtitle = BridgeSecurityPolicy.clipText(item.optString("subtitle", ""), 120),
+                        isExplicitlyQueued = item.optBoolean("isExplicitlyQueued", false)
+                    )
+                )
+            }
+        }
+
+        latestCapabilities = PlaybackCapabilities.evaluate(
+            SessionSnapshot(
+                hasSession = hasSession,
+                isPlaying = isPlaying,
+                detectionKind = currentAdKind,
+                shuffleEnabled = latestShuffleEnabled,
+                smartShuffleEnabled = latestSmartShuffleEnabled,
+                repeatMode = latestRepeatMode,
+                queueItems = queueEntries,
+                webRestrictions = latestRestrictions
+            )
+        )
+        latestQueueState = QueueInspector.evaluate(
+            hasSession = hasSession,
+            inAd = currentAdKind == AdDetector.Kind.AD,
+            entries = queueEntries,
+            disallowInsertReasons = latestRestrictions.disallowInsertQueueReasons,
+            disallowViewReasons = latestRestrictions.disallowViewQueueReasons
+        )
+    }
+
+    fun buildPlaybackAuditJson(): JSONObject {
+        val cfg = store.readPlaybackConfig()
+        val mute = adMuteCoordinator.state
+        val observedArr = JSONArray()
+        for (t in shuffleOrderVerifier.snapshot()) {
+            observedArr.put(
+                JSONObject()
+                    .put("uri", t.uri)
+                    .put("label", t.label)
+                    .put("shuffleEnabled", t.shuffleEnabled)
+                    .put("smartShuffleEnabled", t.smartShuffleEnabled)
             )
         }
+        val queueArr = JSONArray()
+        for (e in latestQueueState.entries) {
+            queueArr.put(
+                JSONObject()
+                    .put("title", e.title)
+                    .put("subtitle", e.subtitle)
+                    .put("uri", e.uri)
+                    .put("explicit", e.isExplicitlyQueued)
+            )
+        }
+        return JSONObject()
+            .put("hasSession", hasSession)
+            .put("shuffleEnabled", latestShuffleEnabled)
+            .put("smartShuffleEnabled", latestSmartShuffleEnabled)
+            .put("repeatMode", latestRepeatMode)
+            .put("orderPattern", shuffleOrderVerifier.summarizePattern().name)
+            .put("observedTracks", observedArr)
+            .put("adKind", currentAdKind.name)
+            .put("adReason", currentAdReason)
+            .put("adMutingEnabled", cfg.adMutingEnabled)
+            .put("streamMuteFallback", cfg.streamMuteFallback)
+            .put("webMuted", mute.webMuted)
+            .put("streamMuted", mute.streamMuted)
+            .put("adsDetectedCount", mute.adsDetectedCount)
+            .put("queue", queueArr)
+            .put("queueReadStatus", latestQueueState.canRead.name)
+            .put("queueAddStatus", latestQueueState.canAdd.name)
+            .put("queueReorderStatus", latestQueueState.canReorderOrRemove.name)
+            .put("queueRestrictionReason", latestQueueState.restrictionReason)
+            .put(
+                "capabilities",
+                JSONObject()
+                    .put("playPause", latestCapabilities.playPause.name)
+                    .put("skipNext", latestCapabilities.skipNext.name)
+                    .put("skipPrevious", latestCapabilities.skipPrevious.name)
+                    .put("shuffleControl", latestCapabilities.shuffleControl.name)
+                    .put("repeatControl", latestCapabilities.repeatControl.name)
+                    .put("sequentialPlayback", latestCapabilities.sequentialPlayback.name)
+            )
+            .put("lastControlResult", latestLastControlResult ?: JSONObject.NULL)
     }
 
     fun buildDiagnosticsText(): String {
@@ -458,14 +868,10 @@ class PlayerHost private constructor(activity: Activity) {
 
         var loadedCount = 0
         var crashedCount = 0
-        val extArr = diag.optJSONArray("extensions")
-        if (extArr != null) {
-            for (i in 0 until extArr.length()) {
-                val item = extArr.optJSONObject(i) ?: continue
-                when (item.optString("status", "")) {
-                    "loaded" -> loadedCount++
-                    "crashed", "skipped" -> crashedCount++
-                }
+        for (item in sandboxStatuses.values) {
+            when (item.optString("status", "")) {
+                "loaded", "isolated" -> loadedCount++
+                "crashed", "skipped" -> crashedCount++
             }
         }
         val webViewVer = try { WebView.getCurrentWebViewPackage()?.versionName ?: "" } catch (_: Exception) { "" }
@@ -483,11 +889,16 @@ class PlayerHost private constructor(activity: Activity) {
             enabledExtensionsCount = loadedCount,
             crashedExtensionsCount = crashedCount,
             cssMapEntries = diag.optInt("cssMapEntries", 0),
-            adsDetectedCount = 0,
+            adsDetectedCount = adMuteCoordinator.state.adsDetectedCount,
             lastError = lastExtensionError
         )
         val extra = buildString {
             appendLine(model.formatSummary())
+            appendLine("Extension Isolation: Out-of-Page WebView (${WebViewPolicy.SANDBOX_URL})")
+            appendLine("Player Bridge: WebMessagePort Channel (no window JavascriptInterface)")
+            appendLine("Playback Order Audit: ${shuffleOrderVerifier.summarizePattern().name}")
+            appendLine("Shuffle Capability: ${latestCapabilities.shuffleControl.name} | Repeat: ${latestCapabilities.repeatControl.name}")
+            appendLine("Queue Read/Add: ${latestQueueState.canRead.name}/${latestQueueState.canAdd.name}")
             appendLine("Widevine DRM Allowed: ${WebViewPolicy.isDrmOriginAllowed(WebViewPolicy.PLAYER_HOST)}")
             append("Battery Unrestricted: $batteryUnrestricted")
         }
@@ -499,57 +910,6 @@ class PlayerHost private constructor(activity: Activity) {
             appContext.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (_: Exception) {
         }
-    }
-
-    inner class Bridge {
-        @JavascriptInterface
-        fun post(json: String?) {
-            if (json.isNullOrBlank()) return
-            try {
-                val msg = JSONObject(json)
-                val type = msg.optString("type", "")
-                if (!BridgeSecurityPolicy.isAllowedPlayerMessageType(type)) return
-
-                when (type) {
-                    "chrome" -> {
-                        val visible = msg.optBoolean("spectraButton", false)
-                        main.post { ui?.setSpotShieldButtonPresent(visible) }
-                    }
-                    "openDashboard" -> {
-                        main.post { ui?.showDashboard(true) }
-                    }
-                    "track" -> handleTrackMessage(msg)
-                    "diagnostics" -> {
-                        latestRuntimeDiagnostics = msg.optJSONObject("diagnostics") ?: JSONObject()
-                    }
-                    "extensionError" -> {
-                        val extName = BridgeSecurityPolicy.clipText(msg.optString("name", "unknown"), 80)
-                        val err = AuthSessionPolicy.redactSensitiveText(
-                            BridgeSecurityPolicy.clipText(msg.optString("error", ""), 200)
-                        )
-                        lastExtensionError = "$extName: $err"
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Ignored malformed bridge message", e)
-            }
-        }
-    }
-
-    private fun handleTrackMessage(msg: JSONObject) {
-        hasSession = true
-        PlaybackService.update(
-            appContext,
-            PlaybackService.Track(
-                title = BridgeSecurityPolicy.clipText(msg.optString("title", ""), 200),
-                artist = BridgeSecurityPolicy.clipText(msg.optString("artist", ""), 200),
-                album = BridgeSecurityPolicy.clipText(msg.optString("album", ""), 200),
-                artUrl = BridgeSecurityPolicy.sanitizeImageUrl(msg.optString("art", "")),
-                playing = msg.optBoolean("playing", false),
-                durationMs = msg.optLong("duration", 0L).coerceAtLeast(0L),
-                positionMs = msg.optLong("position", 0L).coerceAtLeast(0L)
-            )
-        )
     }
 
     companion object {

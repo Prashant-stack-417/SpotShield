@@ -8,13 +8,54 @@
   if (window.__spotshieldAndroidGlue) return;
   window.__spotshieldAndroidGlue = true;
 
+  let bridgePort = null;
+  const pendingMsgs = [];
+  const MAX_PENDING = 24;
+
   const send = (obj) => {
     try {
-      if (window.SpotShieldAndroid && typeof window.SpotShieldAndroid.post === "function") {
-        window.SpotShieldAndroid.post(JSON.stringify(obj));
+      const raw = JSON.stringify(obj);
+      if (bridgePort) {
+        bridgePort.postMessage(raw);
+      } else {
+        if (pendingMsgs.length >= MAX_PENDING) pendingMsgs.shift();
+        pendingMsgs.push(raw);
       }
     } catch {}
   };
+
+  window.addEventListener("message", (ev) => {
+    if (ev.origin !== "https://open.spotify.com") return;
+    if (ev.data === "__spotshield_channel__" && ev.ports && ev.ports[0]) {
+      if (bridgePort) try { bridgePort.close(); } catch {}
+      bridgePort = ev.ports[0];
+      bridgePort.onmessage = (mEv) => {
+        try {
+          const msg = JSON.parse(String(mEv.data || "{}"));
+          if (msg.type === "cmd" && msg.cmd) {
+            window.__spotshieldCommand?.(msg.cmd);
+          } else if (msg.type === "rpc") {
+            const c = window.__spotshield?.compat;
+            if (!c || typeof c.handleSandboxRpc !== "function") {
+              send({ type: "rpcResult", reqId: msg.reqId, error: "Player compat not ready" });
+              return;
+            }
+            c.handleSandboxRpc(msg.op, msg.args || {}, msg.permissions || [], (handlerId) => {
+              send({ type: "rpcResult", uiClick: handlerId });
+            }).then((result) => {
+              send({ type: "rpcResult", reqId: msg.reqId, result });
+            }).catch((err) => {
+              send({ type: "rpcResult", reqId: msg.reqId, error: err && err.message ? err.message : String(err) });
+            });
+          }
+        } catch {}
+      };
+      bridgePort.start();
+      while (pendingMsgs.length) {
+        bridgePort.postMessage(pendingMsgs.shift());
+      }
+    }
+  });
 
   window.__spotshieldHost = (json) => {
     try {
@@ -31,12 +72,78 @@
   };
   window.__spectraAndroidApply = window.__spotshieldAndroidApply;
 
-  // Lightweight MediaSession lock-screen / Bluetooth command forwarder
+  const controller = globalThis.SpotShieldPlaybackController
+    ? globalThis.SpotShieldPlaybackController.createWebPlayerController({ send: sendPlaybackDelta })
+    : null;
+
+  let lastTrackKey = "";
+  let lastAdKey = "";
+  let lastPlaybackKey = "";
+  let lastDiagKey = "";
+  let lastButton = null;
+  let hookedPlayerEvents = false;
+  let lastControlResult = null;
+
+  function sendPlaybackDelta(obj) {
+    if (!obj || typeof obj !== "object") return;
+    if (obj.type === "adState") {
+      const aKey = [obj.kind, obj.isPlaying, obj.uri, obj.title, obj.explicitAd].join("\u0001");
+      if (aKey === lastAdKey) return;
+      lastAdKey = aKey;
+      send(obj);
+      return;
+    }
+    if (obj.type === "playbackState") {
+      const payload = lastControlResult ? Object.assign({ lastControlResult }, obj) : obj;
+      const pKey = JSON.stringify(payload);
+      if (pKey === lastPlaybackKey) return;
+      lastPlaybackKey = pKey;
+      send(payload);
+      return;
+    }
+    send(obj);
+  }
+
+  function refreshPlaybackSoon() {
+    if (controller) controller.publishTelemetry().catch(() => {});
+  }
+
+  // Lightweight MediaSession lock-screen / Bluetooth + Verified Playback command forwarder
   window.__spotshieldCommand = (cmd) => {
     const action = typeof cmd === "string" ? cmd : (cmd && cmd.action) || "";
     try {
       if (action === "openLikedSongs") {
         window.__spotshield?.openLikedSongs?.();
+        return;
+      }
+      if (action === "mute-web") {
+        controller?.applyWebMute?.(true);
+        return;
+      }
+      if (action === "unmute-web") {
+        controller?.applyWebMute?.(false);
+        return;
+      }
+      if (action === "cmd-refresh-playback") {
+        refreshPlaybackSoon();
+        return;
+      }
+      if (action === "cmd-shuffle-on" && controller) {
+        controller.setShuffleVerified(true).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
+        return;
+      }
+      if (action === "cmd-shuffle-off" && controller) {
+        controller.setShuffleVerified(false).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
+        return;
+      }
+      if (action.startsWith("cmd-repeat-") && controller) {
+        const mode = parseInt(action.substring(11), 10) || 0;
+        controller.setRepeatVerified(mode).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
+        return;
+      }
+      if (action.startsWith("cmd-add-queue:") && controller) {
+        const uri = action.substring(14);
+        controller.addToQueueVerified(uri).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
         return;
       }
       const S = window.Spicetify;
@@ -54,11 +161,6 @@
       }
     } catch {}
   };
-
-  let lastTrackKey = "";
-  let lastDiagKey = "";
-  let lastButton = null;
-  let hookedPlayerEvents = false;
 
   function pushTrack() {
     const S = window.Spicetify;
@@ -81,6 +183,7 @@
     if (key !== lastTrackKey) {
       lastTrackKey = key;
       send(info);
+      refreshPlaybackSoon();
     }
   }
 

@@ -23,6 +23,7 @@ const PLAYER_CHUNKS = [
   "themes/core-colors.js",
   "compatibility/classmatch.js",
   "compatibility/spicetify-api.js",
+  "playback/web-player-controller.js",
   "runtime/spotshield-runtime.js",
   "runtime/android-player-glue.js",
 ];
@@ -177,6 +178,7 @@ function copyDashboardAssets() {
   fs.rmSync(uiDir, { recursive: true, force: true });
   fs.mkdirSync(path.join(uiDir, "themes"), { recursive: true });
   fs.mkdirSync(path.join(uiDir, "marketplace"), { recursive: true });
+  fs.mkdirSync(path.join(uiDir, "compatibility"), { recursive: true });
 
   const copies = [
     ["marketplace/android-shim.js", "android-shim.js"],
@@ -187,6 +189,9 @@ function copyDashboardAssets() {
     ["marketplace/dashboard.js", "marketplace/dashboard.js"],
     ["marketplace/creator.js", "marketplace/creator.js"],
     ["marketplace/package.js", "marketplace/package.js"],
+    ["marketplace/ext-sandbox.html", "ext-sandbox.html"],
+    ["compatibility/extension-sandbox.js", "compatibility/extension-sandbox.js"],
+    ["compatibility/ext-sandbox-boot.js", "compatibility/ext-sandbox-boot.js"],
   ];
   for (const [srcRel, dstRel] of copies) {
     const src = path.join(EXT_DIR, srcRel);

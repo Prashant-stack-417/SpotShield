@@ -78,7 +78,20 @@ class CoreSecurityAndBrowserTest {
     fun bridgeSecurityAndExtensionRiskScannerValidateUntrustedInputs() {
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("track"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("playbackState"))
+        assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("rpcResult"))
         assertFalse(BridgeSecurityPolicy.isAllowedPlayerMessageType("readLocalFile"))
+
+        assertTrue(BridgeSecurityPolicy.isAllowedSandboxMessageType("rpc"))
+        assertTrue(BridgeSecurityPolicy.isAllowedSandboxMessageType("sandboxReady"))
+        assertFalse(BridgeSecurityPolicy.isAllowedSandboxMessageType("readCookies"))
+
+        assertTrue(BridgeSecurityPolicy.isPermittedRpc("player.next", setOf("playback")))
+        assertFalse(BridgeSecurityPolicy.isPermittedRpc("player.next", setOf("interface")))
+        assertFalse(BridgeSecurityPolicy.isPermittedRpc("cosmos.get", setOf("library"), "https://api.spotify.com/v1/me"))
+        assertFalse(BridgeSecurityPolicy.isPermittedRpc("cosmos.get", setOf("library"), "sp://oauth/token"))
+        assertFalse(BridgeSecurityPolicy.isPermittedRpc("network.fetch", setOf("network"), "http://insecure.example/"))
+        assertTrue(BridgeSecurityPolicy.isPermittedRpc("network.fetch", setOf("network"), "https://api.github.com/"))
+
         assertEquals("https://i.scdn.co/image/ab67616d", BridgeSecurityPolicy.sanitizeImageUrl("spotify:image:ab67616d"))
         assertEquals("", BridgeSecurityPolicy.sanitizeImageUrl("http://insecure.example/a.jpg"))
         assertEquals("", BridgeSecurityPolicy.sanitizeImageUrl("javascript:alert(1)"))

@@ -158,6 +158,7 @@
 
   function createCompatEngine(runtimeState, onDomWatch) {
     installNetworkCapture();
+    let privateRawPlatform = null;
     const q = (sel) => document.querySelector(sel);
     const clickTestId = (id) => { const b = q(`[data-testid="${id}"]`); if (b && !b.disabled) { b.click(); return true; } return false; };
     function isPlayableBtn(b) {
@@ -395,10 +396,12 @@
     }
 
     function internalAccessToken() {
-      const P = runtimeState.platform;
+      const P = privateRawPlatform;
       try {
-        const fromPlatform = P?.Session?.accessToken || P?.AuthorizationAPI?.getState?.()?.token?.accessToken ||
-          P?.AuthorizationAPI?._tokenProvider?.()?.accessToken;
+        const authApi = P?.getAuthorizationAPI?.() || P?.AuthorizationAPI;
+        const sess = P?.getSession?.() || P?.Session;
+        const fromPlatform = sess?.accessToken || authApi?.getState?.()?.token?.accessToken ||
+          authApi?._tokenProvider?.()?.accessToken;
         if (fromPlatform) return fromPlatform;
       } catch {}
       const a = spotifyAuth.authorization;
@@ -855,21 +858,25 @@
     }
 
     function buildPlatform(raw) {
-      const P = { _raw: raw };
+      privateRawPlatform = raw;
+      const BLOCKED_APIS = new Set(["AuthorizationAPI", "Session", "Authorization"]);
+      const P = {};
       const keys = new Set();
       for (let o = raw; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) {
         Object.getOwnPropertyNames(o).forEach((k) => keys.add(k));
       }
       for (const k of keys) {
         if (!/^get[A-Z]/.test(k) || typeof raw[k] !== "function") continue;
-        try { P[k.slice(3)] = raw[k](); } catch {}
+        const prop = k.slice(3);
+        if (BLOCKED_APIS.has(prop)) continue;
+        try { P[prop] = raw[k](); } catch {}
       }
       const reg = P.Registry;
       const map = reg && (reg._map instanceof Map ? reg._map : Object.values(reg).find((v) => v instanceof Map));
       if (map) {
         for (const sym of map.keys()) {
           const name = typeof sym === "symbol" ? sym.description : String(sym);
-          if (!name || name in P) continue;
+          if (!name || name in P || BLOCKED_APIS.has(name)) continue;
           let cached, done = false;
           Object.defineProperty(P, name, {
             configurable: true,
@@ -1126,7 +1133,7 @@
           runtimeState.platform = buildPlatform(raw);
           S.Platform = runtimeState.platform;
           events.emit("platformLoaded");
-          log("Spotify Platform discovered:", Object.keys(runtimeState.platform).filter((k) => k !== "_raw").length, "APIs");
+          log("Spotify Platform discovered:", Object.keys(runtimeState.platform).length, "APIs");
           return;
         }
         ptries++;
@@ -1152,6 +1159,123 @@
       return () => { disposed = true; };
     }
 
+    const sandboxMenuItems = new Map();
+    const sandboxTopbarButtons = new Map();
+    async function handleSandboxRpc(op, args, permissions, onUiClick) {
+      const allow = new Set(Array.isArray(permissions) ? permissions : []);
+      const a = args || {};
+      switch (op) {
+        case "player.play":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.play();
+        case "player.pause":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.pause();
+        case "player.togglePlay":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          Player.togglePlay();
+          return true;
+        case "player.next":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.next();
+        case "player.back":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.back();
+        case "player.seek":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          Player.seek(Number(a.ms) || 0);
+          return true;
+        case "player.setShuffle":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.setShuffle(!!a.enabled);
+        case "player.setRepeat":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          return !!Player.setRepeat(Number(a.mode) || 0);
+        case "player.toggleHeart":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          Player.toggleHeart();
+          return true;
+        case "player.playUri":
+          if (!allow.has("playback")) throw new Error("Missing playback permission");
+          Player.playUri(String(a.uri || ""));
+          return true;
+        case "ui.notify":
+          if (!allow.has("interface")) throw new Error("Missing interface permission");
+          showNotification(String(a.message || ""), !!a.isError, Number(a.ms) || 3000);
+          return true;
+        case "ui.topbar": {
+          if (!allow.has("interface")) throw new Error("Missing interface permission");
+          const TopBtn = buttonClass(topbarButtons, "topbar");
+          if (a.action === "register" && a.id) {
+            if (!sandboxTopbarButtons.has(a.id)) {
+              const btn = new TopBtn(String(a.label || "Extension"), String(a.icon || "shield"), () => {
+                if (typeof onUiClick === "function") onUiClick(a.id);
+              }, !!a.disabled);
+              sandboxTopbarButtons.set(a.id, btn);
+            }
+          } else if (a.action === "deregister" && a.id && sandboxTopbarButtons.has(a.id)) {
+            sandboxTopbarButtons.get(a.id).deregister();
+            sandboxTopbarButtons.delete(a.id);
+          }
+          return true;
+        }
+        case "ui.menu": {
+          if (!allow.has("interface")) throw new Error("Missing interface permission");
+          if (a.action === "register" && a.id) {
+            let item = sandboxMenuItems.get(a.id);
+            if (!item) {
+              item = new MenuItem(String(a.name || "Action"), !!a.isEnabled, () => {
+                if (typeof onUiClick === "function") onUiClick(a.id);
+              });
+              item.register();
+              sandboxMenuItems.set(a.id, item);
+            } else {
+              item.setName(String(a.name || item.name));
+              item.setState(!!a.isEnabled);
+            }
+          } else if (a.action === "deregister" && a.id && sandboxMenuItems.has(a.id)) {
+            sandboxMenuItems.get(a.id).deregister();
+            sandboxMenuItems.delete(a.id);
+          }
+          return true;
+        }
+        case "ui.modal":
+          if (!allow.has("interface")) throw new Error("Missing interface permission");
+          if (a.action === "hide") { PopupModal.hide(); return true; }
+          PopupModal.display({
+            title: String(a.title || ""),
+            content: el("div", { style: "white-space:pre-wrap" }, String(a.html || "").replace(/<[^>]+>/g, "")),
+            isLarge: !!a.isLarge,
+          });
+          return true;
+        case "library.getTracks":
+          if (!allow.has("library")) throw new Error("Missing library permission");
+          return await this.getLikedTracks(Number(a.offset) || 0, Math.min(50, Number(a.limit) || 50));
+        case "library.getContents":
+          if (!allow.has("library")) throw new Error("Missing library permission");
+          if (runtimeState.platform?.PlaylistAPI?.getContents) {
+            return await runtimeState.platform.PlaylistAPI.getContents(String(a.uri || ""));
+          }
+          return { items: [] };
+        case "cosmos.get": {
+          if (!allow.has("library")) throw new Error("Missing library permission");
+          const url = String(a.url || "");
+          if (/sp:\/\/oauth|\/v1\/me\b|accessToken/i.test(url)) throw new Error("Protected endpoint");
+          return await CosmosAsync.get(url, a.query || undefined);
+        }
+        case "cosmos.mutate": {
+          if (!allow.has("library")) throw new Error("Missing library permission");
+          const url = String(a.url || "");
+          if (/sp:\/\/oauth|\/v1\/me\b|accessToken/i.test(url)) throw new Error("Protected endpoint");
+          const method = String(a.method || "POST").toUpperCase();
+          if (!["POST", "PUT", "DELETE"].includes(method)) throw new Error("Unsupported method");
+          return await CosmosAsync.request(method, url, a.body || undefined);
+        }
+        default:
+          throw new Error(`Unsupported RPC operation: ${op}`);
+      }
+    }
+
     return {
       Player,
       SpotShieldURI,
@@ -1168,6 +1292,7 @@
       resetTopbarFloat: () => { topbarFloat = false; },
       installSpicetify,
       createExtensionGuards,
+      handleSandboxRpc,
       async getLikedTracks(offset = 0, limit = 50) {
         const lib = runtimeState.platform?.LibraryAPI;
         if (lib && typeof lib.getTracks === "function") {

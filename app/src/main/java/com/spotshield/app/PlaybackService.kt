@@ -40,6 +40,7 @@ class PlaybackService : Service() {
         val album: String = "",
         val artUrl: String = "",
         val playing: Boolean = false,
+        val inAdMuted: Boolean = false,
         val durationMs: Long = 0L,
         val positionMs: Long = 0L
     )
@@ -150,10 +151,11 @@ class PlaybackService : Service() {
                 .build()
         )
 
-        val titleText = t.title.ifEmpty { getString(R.string.app_name) }
+        val titleText = if (t.inAdMuted) "Advertisement · Muted" else t.title.ifEmpty { getString(R.string.app_name) }
+        val artistText = if (t.inAdMuted) "SpotShield Web Ad Shield" else t.artist
         val meta = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, titleText)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, t.artist)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, artistText)
             .putString(MediaMetadata.METADATA_KEY_ALBUM, t.album)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, t.durationMs)
         cachedArtBitmap?.let { meta.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
@@ -188,7 +190,7 @@ class PlaybackService : Service() {
         val notif = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_spotshield)
             .setContentTitle(titleText)
-            .setContentText(t.artist)
+            .setContentText(artistText)
             .setContentIntent(openAppIntent)
             .setOngoing(t.playing)
             .setOnlyAlertOnce(true)
@@ -311,7 +313,8 @@ class PlaybackService : Service() {
                 prev.title == track.title &&
                 prev.artist == track.artist &&
                 prev.artUrl == track.artUrl &&
-                prev.playing == track.playing
+                prev.playing == track.playing &&
+                prev.inAdMuted == track.inAdMuted
             ) {
                 return
             }

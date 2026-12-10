@@ -2,24 +2,28 @@
 
 ## Threat Model & Boundaries
 
-SpotShield Web embeds two isolated `WebView` instances:
+SpotShield Web isolates untrusted web content, third-party JavaScript extensions, and native settings into three separate origin/process boundaries:
 
 1. **Player WebView (`https://open.spotify.com/`)**:
    - Hosts the official Spotify Web Player with persistent login cookies confined strictly to Android WebView cookie storage.
    - Grants `RESOURCE_PROTECTED_MEDIA_ID` (Widevine DRM) **only** to `spotify.com` and subdomains (`WebViewPolicy.isDrmOriginAllowed`).
    - Enforces `MIXED_CONTENT_NEVER_ALLOW`, disables file/content URI access (`allowFileAccess = false`, `allowContentAccess = false`), and blocks non-HTTPS schemes (`spotify:`, `intent:`).
-   - Exposes only an allowlisted message bridge (`SpotShieldAndroid`) validated by `BridgeSecurityPolicy` (`track`, `playbackState`, `adState`, `chrome`, `openDashboard`, `extensionError`, `diagnostics`).
-2. **Dashboard WebView (`https://appassets.androidplatform.net/ui/marketplace/index.html`)**:
+   - Exposes **zero** `addJavascriptInterface` globals on `window`. Native communication uses an API 28+ `WebView.createWebMessageChannel()` (`MessagePort`) scoped to `https://open.spotify.com` and validated strictly by `BridgeSecurityPolicy.isAllowedPlayerMessageType`.
+   - `window.Spicetify.Platform` omits `AuthorizationAPI`, `Session`, and raw platform getters so tokens remain unreachable.
+2. **Isolated Extension Sandbox WebView (`https://appassets.androidplatform.net/ui/ext-sandbox.html`)**:
+   - Consented third-party extensions execute inside `ExtensionSandboxHost`, completely outside `open.spotify.com`'s page context.
+   - Zero `addJavascriptInterface` globals, third-party cookies disabled (`setAcceptThirdPartyCookies(false)`), navigation blocked (`shouldOverrideUrlLoading = true`), and strict CSP (`default-src 'none'; script-src 'self' 'unsafe-eval'`) with external scripts only (`no inline <script>`).
+   - `document.cookie`, `eval`, `Function`, `SpotShieldAndroid`, `AuthorizationAPI`, `Session`, and `sp://oauth` / `/v1/me` endpoints are blocked inside both the JS sandbox realm and Kotlin-side `BridgeSecurityPolicy.isPermittedRpc` validation.
+3. **Dashboard WebView (`https://appassets.androidplatform.net/ui/marketplace/index.html`)**:
    - Served exclusively from local APK assets via `shouldInterceptRequest` using `WebViewPolicy.sanitizeAssetPath` to reject path traversal.
-   - `SpotShieldNative` storage/settings APIs are exposed **only** inside this local Dashboard origin — never inside `open.spotify.com`.
-   - Optional user GitHub tokens are stripped (`githubToken` removed) before application state is serialized into `open.spotify.com`.
+   - `SpotShieldNative` storage/settings bridge is exposed **only** inside this local Dashboard origin — never inside `open.spotify.com` or `ext-sandbox.html`.
+   - Optional user GitHub tokens and third-party extension code are stripped cleanly before state enters `open.spotify.com`.
 
-## Extension Isolation Controls
+## Production Build & Signing Hardening
 
-- **Explicit User Consent**: Downloaded or pasted third-party JavaScript extensions remain blocked until the user explicitly grants consent.
-- **Static Risk Warnings**: `ExtensionRiskScanner` (Kotlin) and `SpotShieldPackage.detectPermissions` (JS) flag `eval`, `new Function`, `document.cookie`, dynamic script injection, global escape attempts, and bridge symbol references before consent.
-- **Runtime Token Blocking**: `spicetify-api.js` strips auth request headers cleanly inside an unexposed internal closure and blocks third-party extensions from reading `Spicetify.Platform.AuthorizationAPI`, `Spicetify.Platform.Session`, `sp://oauth`, or raw `accessToken`.
-- **Safe Mode**: One-click toggle boots Spotify Web Player with all custom CSS, themes, and JS extensions disabled.
+- Release builds set `isDebuggable = false`, `isMinifyEnabled = true`, and `isShrinkResources = true` in `app/build.gradle.kts`.
+- `MainActivity.kt` disables `WebView.setWebContentsDebuggingEnabled(...)` whenever `!BuildConfig.DEBUG`.
+- Release signing credentials are supplied strictly via environment variables (`SPOTSHIELD_KEYSTORE_PATH`, `SPOTSHIELD_KEYSTORE_PASSWORD`, `SPOTSHIELD_KEY_ALIAS`, `SPOTSHIELD_KEY_PASSWORD`) or untracked `keystore.properties` (`*.jks`, `*.keystore`, `keystore.properties` excluded in `.gitignore`).
 
 ## Reporting a Vulnerability
 

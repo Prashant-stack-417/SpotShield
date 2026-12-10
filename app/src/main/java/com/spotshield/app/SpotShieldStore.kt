@@ -125,6 +125,9 @@ class SpotShieldStore private constructor(context: Context) {
             val state = root.optJSONObject("state") ?: return PlaybackPrefs()
             val pb = state.optJSONObject("playback") ?: return PlaybackPrefs()
             return PlaybackPrefs(
+                adMutingEnabled = pb.optBoolean("adMutingEnabled", true),
+                streamMuteFallback = pb.optBoolean("streamMuteFallback", false),
+                hideUpgradeBanners = pb.optBoolean("hideUpgradeBanners", true),
                 backgroundPlayback = pb.optBoolean("backgroundPlayback", true),
                 pauseOnNoisyAudio = pb.optBoolean("pauseOnNoisyAudio", true),
                 resumeOnHeadphones = pb.optBoolean("resumeOnHeadphones", false),
@@ -134,7 +137,27 @@ class SpotShieldStore private constructor(context: Context) {
         }
     }
 
+    fun hasSavedMuteVolume(): Boolean = synchronized(lock) { root.has("savedStreamVolume") }
+    fun getSavedMuteVolume(): Int = synchronized(lock) { root.optInt("savedStreamVolume", -1) }
+    fun saveMuteVolume(vol: Int): Boolean {
+        synchronized(lock) {
+            root.put("savedStreamVolume", vol)
+            persist()
+            return true
+        }
+    }
+    fun clearSavedMuteVolume(): Boolean {
+        synchronized(lock) {
+            root.remove("savedStreamVolume")
+            persist()
+            return true
+        }
+    }
+
     data class PlaybackPrefs(
+        val adMutingEnabled: Boolean = true,
+        val streamMuteFallback: Boolean = false,
+        val hideUpgradeBanners: Boolean = true,
         val backgroundPlayback: Boolean = true,
         val pauseOnNoisyAudio: Boolean = true,
         val resumeOnHeadphones: Boolean = false,

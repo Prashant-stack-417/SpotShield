@@ -687,6 +687,43 @@
     toast("Class map & caches refreshed");
   };
 
+  async function refreshPlaybackAudit() {
+    const box = $("#playback-audit-box");
+    if (!box) return;
+    try {
+      const a = await api.runtime.sendMessage({ type: "getPlaybackAudit" });
+      if (!a || typeof a !== "object") { box.textContent = "Playback telemetry unavailable"; return; }
+      const caps = a.capabilities || {};
+      const lines = [
+        `Session active: ${!!a.hasSession} | Shuffle: ${a.shuffleEnabled ? "ON" : "OFF"}${a.smartShuffleEnabled ? " (Smart)" : ""} | Repeat: ${["OFF", "ALL", "ONE"][a.repeatMode] || "OFF"}`,
+        `Order verification: ${a.orderPattern || "INSUFFICIENT_DATA"} (${(a.observedTracks || []).length} observed tracks)`,
+        `Ad state: ${a.adKind || "UNKNOWN"} (muted=${!!(a.webMuted || a.streamMuted)}, count=${a.adsDetectedCount || 0})`,
+        `Capabilities -> Shuffle: ${caps.shuffleControl || "UNKNOWN"} | Sequential: ${caps.sequentialPlayback || "UNKNOWN"} | Repeat: ${caps.repeatControl || "UNKNOWN"}`,
+        `Queue -> Read: ${a.queueReadStatus || "UNKNOWN"} | Add: ${a.queueAddStatus || "UNKNOWN"} | Reorder: ${a.queueReorderStatus || "PREMIUM_RESTRICTED"}${a.queueRestrictionReason ? ` (${a.queueRestrictionReason})` : ""}`,
+      ];
+      if (a.lastControlResult) {
+        lines.push(`Last control check: ok=${a.lastControlResult.ok}, status=${a.lastControlResult.status}${a.lastControlResult.reason ? ` (${a.lastControlResult.reason})` : ""}`);
+      }
+      if (Array.isArray(a.queue) && a.queue.length) {
+        lines.push("Next in real Spotify queue: " + a.queue.slice(0, 5).map((q) => q.title).join(" -> "));
+      }
+      box.textContent = lines.join("\n");
+    } catch {
+      box.textContent = "Playback telemetry unavailable";
+    }
+  }
+
+  async function sendPlaybackCmd(cmd) {
+    await api.runtime.sendMessage({ type: "playerCommand", cmd }).catch(() => {});
+    setTimeout(refreshPlaybackAudit, 650);
+  }
+  $("#refresh-playback-audit")?.addEventListener("click", () => sendPlaybackCmd("cmd-refresh-playback"));
+  $("#audit-shuffle-off")?.addEventListener("click", () => sendPlaybackCmd("cmd-shuffle-off"));
+  $("#audit-shuffle-on")?.addEventListener("click", () => sendPlaybackCmd("cmd-shuffle-on"));
+  $("#audit-repeat-0")?.addEventListener("click", () => sendPlaybackCmd("cmd-repeat-0"));
+  $("#audit-repeat-1")?.addEventListener("click", () => sendPlaybackCmd("cmd-repeat-1"));
+  $("#audit-repeat-2")?.addEventListener("click", () => sendPlaybackCmd("cmd-repeat-2"));
+
   async function refreshDiagnostics() {
     const r = await api.runtime.sendMessage({ type: "getDiagnostics" }).catch(() => ({ text: "Diagnostics unavailable" }));
     $("#diagnostics-box").textContent = r.text || JSON.stringify(r, null, 2);
@@ -735,7 +772,7 @@
     if (name === "themes" && !loaded.themes) { loaded.themes = 1; loadOfficialThemes(); loadCommunityThemes(); }
     if (name === "extensions" && !loaded.ext) { loaded.ext = 1; loadExtensions(); }
     if (name === "snippets" && !loaded.snip) { loaded.snip = 1; loadSnippets(); }
-    if (name === "settings") refreshDiagnostics();
+    if (name === "settings") { refreshDiagnostics(); refreshPlaybackAudit(); }
     for (const fn of viewHooks[name] || []) { try { fn(); } catch {} }
   }
   $$(".nav button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));

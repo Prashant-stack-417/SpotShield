@@ -1,7 +1,35 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use(::load)
+    }
+}
+
+fun signingProp(envName: String, propName: String): String? =
+    System.getenv(envName)?.takeIf { it.isNotBlank() }
+        ?: keystoreProps.getProperty(propName)?.takeIf { it.isNotBlank() }
+
+val releaseStorePath = signingProp("SPOTSHIELD_KEYSTORE_PATH", "storeFile")
+val releaseStorePass = signingProp("SPOTSHIELD_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingProp("SPOTSHIELD_KEY_ALIAS", "keyAlias")
+val releaseKeyPass = signingProp("SPOTSHIELD_KEY_PASSWORD", "keyPassword")
+val resolvedStoreFile = releaseStorePath?.let { p ->
+    val f = File(p)
+    if (f.isAbsolute) f else rootProject.file(p)
+}
+val hasReleaseSigning = resolvedStoreFile != null &&
+    resolvedStoreFile.exists() &&
+    !releaseStorePass.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPass.isNullOrBlank()
 
 android {
     namespace = "com.spotshield.app"
@@ -15,9 +43,37 @@ android {
         versionName = "3.0.0"
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = resolvedStoreFile
+                storePassword = releaseStorePass
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPass
+            }
+        }
+    }
+
     buildTypes {
-        release {
+        debug {
+            isDebuggable = true
             isMinifyEnabled = false
+        }
+        release {
+            isDebuggable = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -39,5 +95,6 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":modules"))
     testImplementation("junit:junit:4.13.2")
 }
