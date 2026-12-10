@@ -33,8 +33,26 @@ jobs:
           echo "$RUNNER_TEMP/spotshield-kotlin/kotlinc/bin" >> "$GITHUB_PATH"
       - name: Run detector tests
         run: |
-          kotlinc app/src/main/java/com/spotshield/app/AdDetector.kt tests/AdDetectorTest.kt -include-runtime -d "$RUNNER_TEMP/detector-tests.jar"
+          kotlinc modules/src/main/java/com/spotshield/modules/ads/AdDetector.kt tests/AdDetectorTest.kt -include-runtime -d "$RUNNER_TEMP/detector-tests.jar"
           java -jar "$RUNNER_TEMP/detector-tests.jar"
+
+  js-and-security-tests:
+    name: SpotShield JS Runtime and Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build extension bundle and dashboard assets
+        run: node scripts/build-bundle.mjs
+      - name: Run JS runtime and Spicetify compatibility tests
+        run: node --test tests/js/core-and-package.test.mjs tests/js/playback-and-compat.test.mjs
+      - name: Run static security and hygiene scan
+        run: node scripts/security-scan.mjs
 
   android-validation:
     name: SpotShield Android Build and Lint
@@ -48,6 +66,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bundle JS assets
+        run: node scripts/build-bundle.mjs
       - uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
@@ -58,5 +81,20 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-read-only: true
-      - name: Build APK, run lint and Android unit tests
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
+      - name: Run unit tests, Android Lint, and build debug APK
+        run: gradle --no-daemon :core:test :modules:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Stage SpotShield Web debug APK
+        run: |
+          mkdir -p release
+          cp app/build/outputs/apk/debug/app-debug.apk release/SpotShield-Web-debug.apk
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: spotshield-ci-outputs
+          path: |
+            release/SpotShield-Web-debug.apk
+            app/build/reports/lint-results-debug.html
+            app/build/reports/tests/testDebugUnitTest
+            core/build/reports/tests/test
+            modules/build/reports/tests/test
+          if-no-files-found: warn

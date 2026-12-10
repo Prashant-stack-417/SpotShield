@@ -1,6 +1,6 @@
-import com.spotshield.app.AdDetector
-import com.spotshield.app.AdDetector.Kind
-import com.spotshield.app.AdDetector.Signal
+import com.spotshield.modules.ads.AdDetector
+import com.spotshield.modules.ads.AdDetector.Kind
+import com.spotshield.modules.ads.AdDetector.Signal
 
 fun main() {
     val cases = listOf(

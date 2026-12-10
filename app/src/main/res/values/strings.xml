@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SpotShield Web</string>
+    <string name="channel_playback">Music playback</string>
+    <string name="action_toggle">Play / Pause</string>
+    <string name="action_next">Next</string>
+    <string name="action_prev">Previous</string>
+    <string name="shortcut_dashboard_short">Dashboard</string>
+    <string name="shortcut_dashboard_long">Open SpotShield Dashboard</string>
+    <string name="cd_open_dashboard">Open SpotShield Dashboard</string>
+</resources>

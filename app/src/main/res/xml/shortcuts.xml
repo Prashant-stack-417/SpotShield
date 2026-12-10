@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="open_dashboard"
+        android:shortcutLongLabel="@string/shortcut_dashboard_long"
+        android:shortcutShortLabel="@string/shortcut_dashboard_short">
+        <intent
+            android:action="com.spotshield.app.OPEN_DASHBOARD"
+            android:targetClass="com.spotshield.app.MainActivity"
+            android:targetPackage="com.spotshield.app" />
+    </shortcut>
+</shortcuts>
