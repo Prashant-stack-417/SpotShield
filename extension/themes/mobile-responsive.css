@@ -30,9 +30,108 @@
     padding-inline: 8px !important;
   }
 
+  /* Keep core mobile playback controls visible on compact screens */
+  [data-testid="control-button-shuffle"],
+  [data-testid="control-button-skip-back"],
+  [data-testid="control-button-playpause"],
+  [data-testid="control-button-skip-forward"],
+  [data-testid="control-button-repeat"] {
+    display: inline-flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
   [data-testid="now-playing-bar"] [data-testid="volume-bar"],
   [data-testid="now-playing-bar"] [data-testid="pip-toggle-button"],
   [data-testid="now-playing-bar"] [data-testid="fullscreen-mode-button"] {
     display: none !important;
   }
+}
+
+/* SpotShield Mobile Control Bar (shown when native Spotify Mobile Web hides skip/shuffle/repeat) */
+#spotshield-mobile-controls {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--spotshield-bottom-offset, 74px) + env(safe-area-inset-bottom, 0px));
+  z-index: 2147482900;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(18, 18, 18, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #ffffff;
+  touch-action: pan-y;
+}
+
+#spotshield-mobile-controls button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #d4d4d8;
+  width: 38px;
+  height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+}
+
+#spotshield-mobile-controls button:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+#spotshield-mobile-controls button.primary {
+  background: #1db954;
+  color: #051109;
+  width: 40px;
+}
+
+#spotshield-mobile-controls button.active {
+  color: #1db954;
+}
+
+#spotshield-mobile-controls button svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+#spotshield-mobile-controls button .ss-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font: 700 9px/1 system-ui, sans-serif;
+  color: #1db954;
+}
+
+#spotshield-swipe-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(16px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%) translateY(-8px);
+  z-index: 2147483500;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.92);
+  border: 1px solid rgba(29, 185, 84, 0.45);
+  color: #ffffff;
+  font: 600 12px/1.2 system-ui, -apple-system, sans-serif;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+#spotshield-swipe-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }

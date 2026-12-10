@@ -405,7 +405,7 @@
     }
   }
 
-  function ensureViewportMeta(enableMobile) {
+  function ensureViewportMeta() {
     whenHead(() => {
       let meta = document.querySelector('meta[name="viewport"]');
       if (!meta) {
@@ -413,11 +413,277 @@
         meta.name = "viewport";
         document.head.prepend(meta);
       }
-      const desired = enableMobile
-        ? "width=600, viewport-fit=cover"
-        : "width=device-width, initial-scale=1, viewport-fit=cover";
+      const desired = "width=device-width, initial-scale=1, viewport-fit=cover";
       if (meta.getAttribute("content") !== desired) meta.setAttribute("content", desired);
     });
+  }
+
+  // ------------------------------------------------------------------ Mobile Controls & Swipe Skip
+  const MOBILE_ICONS = {
+    shuffle: '<svg viewBox="0 0 16 16"><path d="M13.151.922a.75.75 0 1 0-1.06 1.06L13.109 3H11.16a3.75 3.75 0 0 0-2.873 1.34l-6.173 7.356A2.25 2.25 0 0 1 .39 12.5H0V14h.391a3.75 3.75 0 0 0 2.873-1.34l6.173-7.356a2.25 2.25 0 0 1 1.724-.804h1.947l-1.017 1.018a.75.75 0 0 0 1.06 1.06L15.98 3.75 13.15.922zM13.151 9.078a.75.75 0 1 0-1.06 1.06l1.018 1.018H11.16a2.25 2.25 0 0 1-1.724-.804L8.248 8.936l-.973 1.16 1.11 1.324a3.75 3.75 0 0 0 2.874 1.34h1.848l-1.017 1.018a.75.75 0 0 0 1.06 1.06L15.98 11.75l-2.829-2.672zM.39 3.5H0V2h.391a3.75 3.75 0 0 1 2.873 1.34l1.11 1.324-.973 1.16-1.188-1.417A2.25 2.25 0 0 0 .39 3.5z"/></svg>',
+    prev: '<svg viewBox="0 0 16 16"><path d="M3.3 1a.7.7 0 0 1 .7.7v5.15l9.95-5.744a.7.7 0 0 1 1.05.606v12.575a.7.7 0 0 1-1.05.607L4 9.149V14.3a.7.7 0 0 1-.7.7H1.7a.7.7 0 0 1-.7-.7V1.7a.7.7 0 0 1 .7-.7h1.6z"/></svg>',
+    play: '<svg viewBox="0 0 16 16"><path d="M3 1.713a.7.7 0 0 1 1.05-.607l10.89 6.288a.7.7 0 0 1 0 1.212L4.05 14.894A.7.7 0 0 1 3 14.288V1.713z"/></svg>',
+    pause: '<svg viewBox="0 0 16 16"><path d="M2.7 1a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7H2.7zm8 0a.7.7 0 0 0-.7.7v12.6a.7.7 0 0 0 .7.7h2.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-2.6z"/></svg>',
+    next: '<svg viewBox="0 0 16 16"><path d="M12.7 1a.7.7 0 0 0-.7.7v5.15L2.05 1.107A.7.7 0 0 0 1 1.712v12.575a.7.7 0 0 0 1.05.607L12 9.149V14.3a.7.7 0 0 0 .7.7h1.6a.7.7 0 0 0 .7-.7V1.7a.7.7 0 0 0-.7-.7h-1.6z"/></svg>',
+    repeat: '<svg viewBox="0 0 16 16"><path d="M0 4.75A3.75 3.75 0 0 1 3.75 1h8.5A3.75 3.75 0 0 1 16 4.75v5a3.75 3.75 0 0 1-3.75 3.75H9.81l1.018 1.018a.75.75 0 1 1-1.06 1.06L6.939 12.75l2.829-2.828a.75.75 0 1 1 1.06 1.06L9.811 12h2.439a2.25 2.25 0 0 0 2.25-2.25v-5a2.25 2.25 0 0 0-2.25-2.25h-8.5A2.25 2.25 0 0 0 1.5 4.75v5A2.25 2.25 0 0 0 3.75 12H5v1.5H3.75A3.75 3.75 0 0 1 0 9.75v-5z"/></svg>',
+    shield: '<svg viewBox="0 0 16 16"><path d="M8 1L2 3.5V7.5C2 11.2 4.55 14.45 8 15.5C11.45 14.45 14 11.2 14 7.5V3.5L8 1ZM7.2 10.9L4.7 8.4L5.75 7.35L7.2 8.8L10.45 5.55L11.5 6.6L7.2 10.9Z"/></svg>',
+  };
+
+  let mobileControlsEl = null;
+  let mobileControlsTimer = null;
+  let mobileControlsEnabled = false;
+  let swipeEnabled = false;
+  let swipeInstalled = false;
+  let swipeToastEl = null;
+  let swipeToastTimer = null;
+  let lastBottomOffset = -1;
+
+  function isPlayerHost() {
+    try {
+      const h = (location.hostname || "").toLowerCase();
+      return h.endsWith("spotify.com") && !h.startsWith("accounts.");
+    } catch { return false; }
+  }
+
+  function hasVisibleControl(sel) {
+    const el = document.querySelector(sel);
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    return r.width >= 10 && r.height >= 10;
+  }
+
+  function showSwipeToast(label) {
+    Compat.onReady(() => {
+      if (!document.body) return;
+      if (!swipeToastEl || !swipeToastEl.isConnected) {
+        swipeToastEl = document.createElement("div");
+        swipeToastEl.id = "spotshield-swipe-toast";
+        swipeToastEl.setAttribute("aria-live", "polite");
+        document.body.append(swipeToastEl);
+      }
+      swipeToastEl.textContent = label;
+      swipeToastEl.classList.add("show");
+      if (swipeToastTimer) clearTimeout(swipeToastTimer);
+      swipeToastTimer = setTimeout(() => { if (swipeToastEl) swipeToastEl.classList.remove("show"); }, 950);
+    });
+  }
+
+  function computeBottomOffset() {
+    const vh = window.innerHeight || 0;
+    if (!vh) return 74;
+    let minTop = vh;
+    const bars = document.querySelectorAll('footer, [data-testid="now-playing-bar"], nav[aria-label*="Main"]');
+    for (const bar of bars) {
+      if (!bar.isConnected) continue;
+      const r = bar.getBoundingClientRect();
+      if (r.height >= 24 && r.bottom >= vh - 24 && r.top > vh * 0.52) {
+        if (r.top < minTop) minTop = r.top;
+      }
+    }
+    if (minTop < vh) return Math.max(12, Math.min(168, Math.round(vh - minTop + 10)));
+    return 74;
+  }
+
+  function updateMobileControlsUI() {
+    if (!mobileControlsEnabled || !isPlayerHost() || !document.body) {
+      if (mobileControlsEl) { mobileControlsEl.remove(); mobileControlsEl = null; }
+      return;
+    }
+    const nativeSkipVisible =
+      hasVisibleControl('[data-testid="control-button-skip-forward"], [data-testid="now-playing-bar"] button[aria-label^="Next"]') &&
+      hasVisibleControl('[data-testid="control-button-skip-back"], [data-testid="now-playing-bar"] button[aria-label^="Previous"]');
+    if (nativeSkipVisible) {
+      if (mobileControlsEl) { mobileControlsEl.remove(); mobileControlsEl = null; }
+      return;
+    }
+    if (!mobileControlsEl || !mobileControlsEl.isConnected) {
+      const bar = document.createElement("div");
+      bar.id = "spotshield-mobile-controls";
+      bar.setAttribute("role", "region");
+      bar.setAttribute("aria-label", "SpotShield playback controls");
+      const mkBtn = (role, label, html, onClick) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.role = role;
+        b.setAttribute("aria-label", label);
+        b.innerHTML = html;
+        b.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          onClick();
+          setTimeout(updateMobileControlsUI, 160);
+        });
+        return b;
+      };
+      const refs = {};
+      const shuffleNode = mkBtn("shuffle", "Shuffle", MOBILE_ICONS.shuffle, () => window.Spicetify?.Player?.toggleShuffle?.());
+      const prevNode = mkBtn("prev", "Previous track", MOBILE_ICONS.prev, () => window.Spicetify?.Player?.back?.());
+      const playNode = mkBtn("play", "Play or Pause", MOBILE_ICONS.play, () => {
+        const P = window.Spicetify?.Player;
+        if (!P) return;
+        if (P.isPlaying()) P.pause();
+        else if (!P.play() && !hasVisibleControl('[data-testid="control-button-playpause"], [data-testid="play-pause-button"]')) {
+          const heroPlay = document.querySelector('[data-testid="action-bar-row"] [data-testid="play-button"]');
+          if (heroPlay && !heroPlay.disabled) heroPlay.click();
+        }
+      });
+      playNode.classList.add("primary");
+      const nextNode = mkBtn("next", "Next track", MOBILE_ICONS.next, () => window.Spicetify?.Player?.next?.());
+      const repeatNode = mkBtn("repeat", "Repeat", MOBILE_ICONS.repeat, () => window.Spicetify?.Player?.toggleRepeat?.());
+      const settingsNode = mkBtn("settings", "SpotShield Settings & Marketplace", MOBILE_ICONS.shield, () => post("openDashboard"));
+      settingsNode.dataset.spotshieldOpen = "true";
+      refs.shuffle = shuffleNode;
+      refs.play = playNode;
+      refs.repeat = repeatNode;
+      bar._spotshieldRefs = refs;
+      bar.append(shuffleNode, prevNode, playNode, nextNode, repeatNode, settingsNode);
+      document.body.append(bar);
+      mobileControlsEl = bar;
+      lastBottomOffset = -1;
+    }
+
+    const offset = computeBottomOffset();
+    if (Math.abs(offset - lastBottomOffset) > 4) {
+      lastBottomOffset = offset;
+      mobileControlsEl.style.setProperty("--spotshield-bottom-offset", offset + "px");
+    }
+
+    const P = window.Spicetify?.Player;
+    const playing = !!(P && P.isPlaying());
+    const shuffle = !!(P && P.getShuffle());
+    const repeat = P ? P.getRepeat() : 0;
+
+    const refs = mobileControlsEl._spotshieldRefs || {};
+    const shuffleBtn = refs.shuffle || mobileControlsEl.querySelector('[data-role="shuffle"]');
+    const playBtn = refs.play || mobileControlsEl.querySelector('[data-role="play"]');
+    const repeatBtn = refs.repeat || mobileControlsEl.querySelector('[data-role="repeat"]');
+
+    if (shuffleBtn) {
+      shuffleBtn.classList.toggle("active", shuffle);
+      shuffleBtn.setAttribute("aria-pressed", String(shuffle));
+    }
+    if (playBtn) {
+      const iconHtml = playing ? MOBILE_ICONS.pause : MOBILE_ICONS.play;
+      if (playBtn.dataset.playing !== String(playing)) {
+        playBtn.dataset.playing = String(playing);
+        playBtn.innerHTML = iconHtml;
+        playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
+      }
+    }
+    if (repeatBtn) {
+      repeatBtn.classList.toggle("active", repeat > 0);
+      repeatBtn.setAttribute("aria-label", repeat === 2 ? "Repeat one" : repeat === 1 ? "Repeat all" : "Repeat off");
+      if (repeat === 2 && !refs.repeatBadge) {
+        const sp = document.createElement("span");
+        sp.className = "ss-badge";
+        sp.textContent = "1";
+        repeatBtn.append(sp);
+        refs.repeatBadge = sp;
+      } else if (repeat !== 2 && refs.repeatBadge) {
+        refs.repeatBadge.remove();
+        refs.repeatBadge = null;
+      }
+    }
+  }
+
+  function syncMobileControls(on) {
+    mobileControlsEnabled = !!on;
+    Compat.onReady(updateMobileControlsUI);
+    if (mobileControlsEnabled && !mobileControlsTimer) {
+      mobileControlsTimer = setInterval(updateMobileControlsUI, 1500);
+      if (typeof mobileControlsTimer.unref === "function") mobileControlsTimer.unref();
+      window.addEventListener("resize", updateMobileControlsUI, { passive: true });
+    } else if (!mobileControlsEnabled && mobileControlsTimer) {
+      clearInterval(mobileControlsTimer);
+      mobileControlsTimer = null;
+      window.removeEventListener("resize", updateMobileControlsUI);
+      updateMobileControlsUI();
+    }
+  }
+
+  function hasHorizontalScrollAncestor(target) {
+    let cur = target;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      if (cur.matches && cur.matches('[data-testid="now-playing-bar"], footer, #spotshield-mobile-controls')) return false;
+      if (cur.scrollWidth > cur.clientWidth + 12) {
+        try {
+          const ox = getComputedStyle(cur).overflowX;
+          if (ox === "auto" || ox === "scroll") return true;
+        } catch {}
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function installPlaybackSwipe(on) {
+    swipeEnabled = !!on;
+    if (swipeInstalled || typeof window === "undefined") return;
+    swipeInstalled = true;
+
+    let tracking = false;
+    let moved = false;
+    let inBar = false;
+    let startX = 0;
+    let startY = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let startTime = 0;
+    let lastSwipeAt = 0;
+
+    window.addEventListener("touchstart", (e) => {
+      if (!swipeEnabled || !isPlayerHost() || !e.touches || e.touches.length !== 1) { tracking = false; return; }
+      const t = e.touches[0];
+      const w = window.innerWidth || 0;
+      if (t.clientX < 32 || (w > 0 && t.clientX > w - 32)) { tracking = false; return; }
+      const target = e.target && e.target.closest ? e.target : null;
+      if (target && target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="slider"], #spectra-modal')) {
+        tracking = false;
+        return;
+      }
+      if (target && hasHorizontalScrollAncestor(target)) { tracking = false; return; }
+      tracking = true;
+      moved = false;
+      inBar = !!(target && target.closest('[data-testid="now-playing-bar"], footer, #spotshield-mobile-controls'));
+      startX = lastX = t.clientX;
+      startY = lastY = t.clientY;
+      startTime = Date.now();
+    }, { passive: true });
+
+    window.addEventListener("touchmove", (e) => {
+      if (!tracking || !e.touches || e.touches.length !== 1) { tracking = false; return; }
+      const t = e.touches[0];
+      lastX = t.clientX;
+      lastY = t.clientY;
+      moved = true;
+      const dx = lastX - startX;
+      const dy = lastY - startY;
+      if (Math.abs(dy) > 34 && Math.abs(dy) > Math.abs(dx)) tracking = false;
+    }, { passive: true });
+
+    const finishSwipe = () => {
+      if (!tracking || !moved) { tracking = false; return; }
+      const dx = lastX - startX;
+      const dy = lastY - startY;
+      const elapsed = Date.now() - startTime;
+      const wasInBar = inBar;
+      tracking = false;
+      const minDist = wasInBar ? 42 : 68;
+      if (elapsed > 750 || Math.abs(dx) < minDist || Math.abs(dx) < Math.abs(dy) * 1.45) return;
+      const now = Date.now();
+      if (now - lastSwipeAt < 350) return;
+      lastSwipeAt = now;
+      if (dx < 0) {
+        window.Spicetify?.Player?.next?.();
+        showSwipeToast("Next track");
+      } else {
+        window.Spicetify?.Player?.back?.();
+        showSwipeToast("Previous track");
+      }
+      setTimeout(updateMobileControlsUI, 180);
+    };
+
+    window.addEventListener("touchend", finishSwipe, { passive: true });
+    window.addEventListener("touchcancel", () => { tracking = false; }, { passive: true });
   }
 
   let spotshieldButton = null;
@@ -446,14 +712,16 @@
     const safeMode = !!payload.safeMode;
     const on = payload.enabled !== false && !safeMode;
     const pb = payload.playback || {};
-    const mobileView = pb.mobileResponsiveLayout !== false && pb.userAgentMode === "mobile_view";
+    const mobileView = pb.mobileResponsiveLayout !== false && pb.userAgentMode !== "desktop";
     document.documentElement.classList.toggle("spectra", on);
     document.documentElement.classList.toggle("spotshield", on);
     document.documentElement.dataset.spectraTheme = on && payload.themeName ? payload.themeName : "";
 
-    ensureViewportMeta(mobileView);
+    ensureViewportMeta();
     setSheet("ui", UI_CSS);
     setSheet("responsive", pb.mobileResponsiveLayout !== false ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
+    syncMobileControls(mobileView);
+    installPlaybackSwipe(mobileView);
     setSheet("colors", on ? payload.colorsCSS || "" : "");
     setSheet("theme", on ? mapThemeCSS(payload.themeCSS) : "");
     setSheet("hotfix", on ? mapThemeCSS(payload.hotfixCSS || "") : "");
@@ -482,6 +750,7 @@
       }
       Compat.onReady(() => {
         try { ensureTopbarButton(payload.topbarButton !== false, safeMode); } catch {}
+        try { updateMobileControlsUI(); } catch {}
         if (safeMode) {
           compat.showNotification("SpotShield Safe Mode is active (extensions & themes disabled).", false, 5000);
         } else if (scripts.length) {
@@ -489,7 +758,7 @@
         }
       });
     } else {
-      Compat.onReady(() => { ensureTopbarButton(payload.topbarButton !== false, safeMode); });
+      Compat.onReady(() => { ensureTopbarButton(payload.topbarButton !== false, safeMode); updateMobileControlsUI(); });
       Compat.onReady(() => {
         const existing = document.getElementById("spectra-reload-toast");
         if (key === lastScriptsKey) { if (existing) existing.remove(); return; }
@@ -525,6 +794,8 @@
     recolorCSS,
     mapThemeCSS,
     diagnostics,
+    syncMobileControls,
+    installPlaybackSwipe,
   };
   root.__spectra = root.__spotshield;
 

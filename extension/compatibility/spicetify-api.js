@@ -160,6 +160,40 @@
     installNetworkCapture();
     const q = (sel) => document.querySelector(sel);
     const clickTestId = (id) => { const b = q(`[data-testid="${id}"]`); if (b && !b.disabled) { b.click(); return true; } return false; };
+    function clickPlayerControl(testIds, ariaPatterns) {
+      for (const id of testIds) {
+        if (clickTestId(id)) return true;
+      }
+      const roots = document.querySelectorAll('[data-testid="now-playing-bar"], footer, [role="contentinfo"]');
+      const containers = roots.length ? Array.from(roots) : [document];
+      for (const rootEl of containers) {
+        const btns = rootEl.querySelectorAll ? rootEl.querySelectorAll("button[aria-label]") : [];
+        for (const b of btns) {
+          if (b.disabled) continue;
+          const lbl = b.getAttribute("aria-label") || "";
+          if (ariaPatterns.some((re) => re.test(lbl))) {
+            b.click();
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+    function findControlButton(testIds, ariaPatterns) {
+      for (const id of testIds) {
+        const b = q(`[data-testid="${id}"]`);
+        if (b) return b;
+      }
+      const roots = document.querySelectorAll('[data-testid="now-playing-bar"], footer, [role="contentinfo"]');
+      for (const rootEl of roots) {
+        const btns = rootEl.querySelectorAll ? rootEl.querySelectorAll("button[aria-label]") : [];
+        for (const b of btns) {
+          const lbl = b.getAttribute("aria-label") || "";
+          if (ariaPatterns.some((re) => re.test(lbl))) return b;
+        }
+      }
+      return null;
+    }
     const playerEvents = createEmitter();
 
     function toastHost() {
@@ -207,9 +241,11 @@
 
     function domPlayerState() {
       const md = navigator.mediaSession && navigator.mediaSession.metadata;
-      const playBtn = q('[data-testid="control-button-playpause"]');
+      const playBtn = findControlButton(["control-button-playpause", "play-pause-button"], [/^(Play|Pause)$/i]);
       const label = (playBtn && playBtn.getAttribute("aria-label")) || "";
-      const isPaused = playBtn ? !/pause/i.test(label) : (navigator.mediaSession?.playbackState !== "playing");
+      const media = mediaEl();
+      const mediaPlaying = media ? (!media.paused && !media.ended) : false;
+      const isPaused = playBtn ? !/pause/i.test(label) : (media ? !mediaPlaying : (navigator.mediaSession?.playbackState !== "playing"));
       const link = q('[data-testid="now-playing-widget"] a[href*="highlight="], [data-testid="context-item-link"]');
       const uri = uriFromHref(link && link.getAttribute("href"));
       const posEl = q('[data-testid="playback-position"]');
@@ -220,11 +256,11 @@
         return parts.reduce((a, n) => a * 60 + (n || 0), 0) * 1000;
       };
       const art = md && md.artwork && md.artwork.length ? md.artwork[md.artwork.length - 1].src : null;
-      const position = toMs(posEl);
-      let duration = toMs(durEl);
+      const position = toMs(posEl) || (media && isFinite(media.currentTime) ? Math.round(media.currentTime * 1000) : 0);
+      let duration = toMs(durEl) || (media && isFinite(media.duration) ? Math.round(media.duration * 1000) : 0);
       if (durEl && durEl.textContent.trim().startsWith("-")) duration += position;
-      const shuffleBtn = q('[data-testid="control-button-shuffle"]');
-      const repeatBtn = q('[data-testid="control-button-repeat"]');
+      const shuffleBtn = findControlButton(["control-button-shuffle"], [/shuffle/i]);
+      const repeatBtn = findControlButton(["control-button-repeat"], [/repeat/i]);
       const repeatChecked = repeatBtn?.getAttribute("aria-checked");
       const repeatMode = repeatChecked === "mixed" ? 2 : repeatChecked === "true" ? 1 : 0;
       return {
@@ -268,11 +304,11 @@
       removeEventListener(type, fn) { playerEvents.off(type, fn); },
       dispatchEvent(ev) { playerEvents.emit(ev.type, ev.data); },
       isPlaying() { return !currentState().isPaused; },
-      play() { const a = playerAPI(); if (a?.resume) return a.resume(); if (!Player.isPlaying()) clickTestId("control-button-playpause"); },
-      pause() { const a = playerAPI(); if (a?.pause) return a.pause(); if (Player.isPlaying()) clickTestId("control-button-playpause"); },
+      play() { const a = playerAPI(); if (a?.resume) return a.resume(); if (!Player.isPlaying()) { if (!clickPlayerControl(["control-button-playpause", "play-pause-button"], [/^(Play|Pause)$/i])) { const m = mediaEl(); if (m?.play) m.play().catch(() => {}); } } },
+      pause() { const a = playerAPI(); if (a?.pause) return a.pause(); if (Player.isPlaying()) { if (!clickPlayerControl(["control-button-playpause", "play-pause-button"], [/^(Play|Pause)$/i])) { const m = mediaEl(); if (m?.pause) m.pause(); } } },
       togglePlay() { Player.isPlaying() ? Player.pause() : Player.play(); },
-      next() { const a = playerAPI(); if (a?.skipToNext) return a.skipToNext(); clickTestId("control-button-skip-forward"); },
-      back() { const a = playerAPI(); if (a?.skipToPrevious) return a.skipToPrevious(); clickTestId("control-button-skip-back"); },
+      next() { const a = playerAPI(); if (a?.skipToNext) return a.skipToNext(); return clickPlayerControl(["control-button-skip-forward", "next-button"], [/^(Next|Skip forward|Next track)/i]); },
+      back() { const a = playerAPI(); if (a?.skipToPrevious) return a.skipToPrevious(); return clickPlayerControl(["control-button-skip-back", "previous-button"], [/^(Previous|Skip back|Previous track)/i]); },
       getProgress() { return currentProgress(); },
       getDuration() { return currentState().duration || 0; },
       getProgressPercent() { const d = Player.getDuration(); return d ? Player.getProgress() / d : 0; },
@@ -300,10 +336,10 @@
       getMute() { return Player.getVolume() === 0; },
       toggleMute() { clickTestId("volume-bar-toggle-mute-button"); },
       getShuffle() { return !!currentState().shuffle; },
-      setShuffle(b) { const a = playerAPI(); if (a?.setShuffle) return a.setShuffle(b); if (Player.getShuffle() !== !!b) clickTestId("control-button-shuffle"); },
+      setShuffle(b) { const a = playerAPI(); if (a?.setShuffle) return a.setShuffle(b); if (Player.getShuffle() !== !!b) return clickPlayerControl(["control-button-shuffle"], [/shuffle/i]); return false; },
       toggleShuffle() { Player.setShuffle(!Player.getShuffle()); },
       getRepeat() { const s = currentState(); return typeof s.repeat === "number" ? s.repeat : 0; },
-      setRepeat(n) { const a = playerAPI(); if (a?.setRepeat) return a.setRepeat(n); clickTestId("control-button-repeat"); },
+      setRepeat(n) { const a = playerAPI(); if (a?.setRepeat) return a.setRepeat(n); return clickPlayerControl(["control-button-repeat"], [/repeat/i]); },
       toggleRepeat() { Player.setRepeat((Player.getRepeat() + 1) % 3); },
       getHeart() { return q('[data-testid="now-playing-widget"] button[aria-checked="true"]') != null; },
       toggleHeart() { q('[data-testid="now-playing-widget"] button[aria-checked]')?.click(); },

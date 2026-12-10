@@ -91,7 +91,7 @@
     }
     pushTrack();
 
-    const btn = document.querySelector('#spectra-topbar button[aria-label^="SpotShield"]');
+    const btn = document.querySelector('#spectra-topbar button[aria-label^="SpotShield"], #spotshield-mobile-controls button[data-spotshield-open="true"]');
     const present = !!(btn && btn.isConnected && btn.getBoundingClientRect().width >= 8);
     if (present !== lastButton) {
       lastButton = present;

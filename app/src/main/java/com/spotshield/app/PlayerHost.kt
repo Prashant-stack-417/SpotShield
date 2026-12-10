@@ -104,6 +104,8 @@ class PlayerHost private constructor(activity: Activity) {
         settings.allowContentAccess = false
         defaultWebViewUa = settings.userAgentString
         currentUaMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
+        settings.loadWithOverviewMode = (currentUaMode == WebViewPolicy.UserAgentMode.DESKTOP_VIEW)
+        settings.textZoom = 100
         settings.userAgentString = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
 
         web.isFocusable = true
@@ -126,17 +128,24 @@ class PlayerHost private constructor(activity: Activity) {
                     if (isAuth && !usingAuthUa) {
                         usingAuthUa = true
                         showedGoogleHelp = false
-                        view.settings.userAgentString = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
-                        view.loadUrl(raw)
-                        return true
+                        val authUa = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
+                        if (view.settings.userAgentString != authUa) {
+                            view.settings.userAgentString = authUa
+                            view.loadUrl(raw)
+                            return true
+                        }
                     }
                     if (WebViewPolicy.isPlayerUrl(raw) && usingAuthUa) {
                         usingAuthUa = false
                         flushCookies()
                         currentUaMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
-                        view.settings.userAgentString = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
-                        view.loadUrl(raw)
-                        return true
+                        val targetUa = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
+                        view.settings.loadWithOverviewMode = (currentUaMode == WebViewPolicy.UserAgentMode.DESKTOP_VIEW)
+                        if (view.settings.userAgentString != targetUa) {
+                            view.settings.userAgentString = targetUa
+                            view.loadUrl(raw)
+                            return true
+                        }
                     }
                 }
                 return false
@@ -385,6 +394,7 @@ class PlayerHost private constructor(activity: Activity) {
             if (nextMode != currentUaMode || !usingAuthUa) {
                 currentUaMode = nextMode
                 if (!usingAuthUa) {
+                    web.settings.loadWithOverviewMode = (nextMode == WebViewPolicy.UserAgentMode.DESKTOP_VIEW)
                     web.settings.userAgentString = WebViewPolicy.resolveUserAgent(nextMode, defaultWebViewUa)
                 }
             }
