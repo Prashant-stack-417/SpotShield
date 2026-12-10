@@ -2,6 +2,8 @@ package com.spotshield.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.MutableContextWrapper
@@ -11,8 +13,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.os.PowerManager
 import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -24,6 +28,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
 import com.spotshield.core.authentication.AuthSessionPolicy
 import com.spotshield.core.browser.WebViewPolicy
 import com.spotshield.core.diagnostics.DiagnosticsSnapshot
@@ -52,6 +59,10 @@ class PlayerHost private constructor(activity: Activity) {
     private val web: WebView = WebView(contextWrapper)
     private var defaultWebViewUa: String = ""
     private var currentUaMode: WebViewPolicy.UserAgentMode = WebViewPolicy.UserAgentMode.MOBILE_VIEW
+    private var usingAuthUa: Boolean = false
+    private var authPopupDialog: Dialog? = null
+    private var authPopupWeb: WebView? = null
+    private var showedGoogleHelp: Boolean = false
 
     @Volatile
     private var hasSession: Boolean = false
@@ -76,7 +87,11 @@ class PlayerHost private constructor(activity: Activity) {
         val settings = web.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        @Suppress("DEPRECATION")
+        settings.databaseEnabled = true
         settings.mediaPlaybackRequiresUserGesture = false
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.setSupportMultipleWindows(true)
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
         settings.textZoom = 105
@@ -84,7 +99,6 @@ class PlayerHost private constructor(activity: Activity) {
         settings.setSupportZoom(true)
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
-        settings.setSupportMultipleWindows(false)
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         settings.allowFileAccess = false
         settings.allowContentAccess = false
@@ -92,6 +106,8 @@ class PlayerHost private constructor(activity: Activity) {
         currentUaMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
         settings.userAgentString = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
 
+        web.isFocusable = true
+        web.isFocusableInTouchMode = true
         web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         web.setBackgroundColor(Color.BLACK)
         web.addJavascriptInterface(Bridge(), "SpotShieldAndroid")
@@ -101,9 +117,29 @@ class PlayerHost private constructor(activity: Activity) {
                 val url = request.url ?: return true
                 val raw = url.toString()
                 if (!WebViewPolicy.isHttpsUrl(raw)) return true
-                if (WebViewPolicy.isAllowedPlayerNavigation(raw)) return false
-                openExternal(url)
-                return true
+                if (!WebViewPolicy.isAllowedPlayerNavigation(raw)) {
+                    openExternal(url)
+                    return true
+                }
+                if (request.isForMainFrame) {
+                    val isAuth = WebViewPolicy.isAuthUrl(raw)
+                    if (isAuth && !usingAuthUa) {
+                        usingAuthUa = true
+                        showedGoogleHelp = false
+                        view.settings.userAgentString = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
+                        view.loadUrl(raw)
+                        return true
+                    }
+                    if (WebViewPolicy.isPlayerUrl(raw) && usingAuthUa) {
+                        usingAuthUa = false
+                        flushCookies()
+                        currentUaMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
+                        view.settings.userAgentString = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
+                        view.loadUrl(raw)
+                        return true
+                    }
+                }
+                return false
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -115,7 +151,14 @@ class PlayerHost private constructor(activity: Activity) {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                if (WebViewPolicy.isPlayerUrl(url)) injectRuntime()
+                if (WebViewPolicy.isPlayerUrl(url)) {
+                    usingAuthUa = false
+                    flushCookies()
+                    injectRuntime()
+                } else if (WebViewPolicy.isAuthUrl(url)) {
+                    flushCookies()
+                    checkGoogleOAuthBlock(view, url)
+                }
             }
 
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
@@ -135,6 +178,169 @@ class PlayerHost private constructor(activity: Activity) {
                     request.deny()
                 }
             }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?
+            ): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val hostActivity = contextWrapper.baseContext as? Activity ?: return false
+                dismissAuthPopup()
+
+                val popup = createPopupWebView(hostActivity)
+                val container = LinearLayout(hostActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(Color.parseColor("#121212"))
+                }
+                val header = LinearLayout(hostActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(24, 16, 16, 16)
+                    setBackgroundColor(Color.parseColor("#181818"))
+                }
+                val title = TextView(hostActivity).apply {
+                    text = "Sign in to Spotify"
+                    setTextColor(Color.WHITE)
+                    textSize = 15f
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val closeBtn = Button(hostActivity).apply {
+                    text = "Close"
+                    setOnClickListener { dismissAuthPopup() }
+                }
+                header.addView(title)
+                header.addView(closeBtn)
+                container.addView(header)
+                container.addView(popup, LinearLayout.LayoutParams(-1, -1))
+
+                val dlg = Dialog(hostActivity, android.R.style.Theme_Black_NoTitleBar_Fullscreen).apply {
+                    setContentView(container)
+                    setOnDismissListener { cleanupPopupReferences() }
+                }
+                authPopupDialog = dlg
+                authPopupWeb = popup
+                dlg.show()
+
+                transport.webView = popup
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                dismissAuthPopup()
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createPopupWebView(hostActivity: Activity): WebView {
+        val popup = WebView(hostActivity)
+        popup.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            @Suppress("DEPRECATION")
+            databaseEnabled = true
+            javaScriptCanOpenWindowsAutomatically = true
+            useWideViewPort = true
+            loadWithOverviewMode = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccess = false
+            allowContentAccess = false
+            userAgentString = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
+        popup.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url ?: return true
+                val raw = url.toString()
+                if (!WebViewPolicy.isHttpsUrl(raw)) return true
+                if (!WebViewPolicy.isAllowedPlayerNavigation(raw)) {
+                    openExternal(url)
+                    return true
+                }
+                return false
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                flushCookies()
+                checkGoogleOAuthBlock(view, url)
+            }
+        }
+        popup.webChromeClient = object : WebChromeClient() {
+            override fun onCloseWindow(window: WebView?) {
+                dismissAuthPopup()
+            }
+        }
+        return popup
+    }
+
+    private fun checkGoogleOAuthBlock(view: WebView, url: String?) {
+        val host = WebViewPolicy.extractHost(url) ?: return
+        if (!WebViewPolicy.hostMatchesDomain(host, "google.com") || showedGoogleHelp) return
+        view.evaluateJavascript(
+            "(function(){var t=(document.body&&document.body.innerText)||'';return /disallowed_useragent|doesn.{1,3}t comply with Google|403/i.test(t);})()"
+        ) { res ->
+            if (res == "true" && !showedGoogleHelp) {
+                showedGoogleHelp = true
+                val act = contextWrapper.baseContext as? Activity ?: return@evaluateJavascript
+                act.runOnUiThread {
+                    if (act.isFinishing || act.isDestroyed) return@runOnUiThread
+                    AlertDialog.Builder(act)
+                        .setTitle("Google Sign-In Restricted in WebView")
+                        .setMessage(
+                            "Google blocks 'Continue with Google' inside embedded Android browsers (403 disallowed_useragent).\n\n" +
+                                "Instead, sign in with your Spotify Email & Password or a 6-digit Email Code. " +
+                                "If your account uses Google only, tap 'Set Spotify Password' to create a password for your email."
+                        )
+                        .setPositiveButton("Back to Spotify Login") { _, _ ->
+                            dismissAuthPopup()
+                            navigateToLogin()
+                        }
+                        .setNeutralButton("Set Spotify Password") { _, _ ->
+                            dismissAuthPopup()
+                            usingAuthUa = true
+                            web.settings.userAgentString = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
+                            web.loadUrl("https://accounts.spotify.com/en/password-reset")
+                        }
+                        .setNegativeButton("Dismiss", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun dismissAuthPopup() {
+        authPopupDialog?.let { dlg ->
+            if (dlg.isShowing) dlg.dismiss()
+        }
+        cleanupPopupReferences()
+    }
+
+    private fun cleanupPopupReferences() {
+        authPopupDialog = null
+        authPopupWeb?.destroy()
+        authPopupWeb = null
+    }
+
+    fun navigateToLogin() {
+        main.post {
+            showedGoogleHelp = false
+            usingAuthUa = true
+            web.settings.userAgentString = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
+            web.loadUrl("https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F")
+        }
+    }
+
+    fun clearSessionCookiesAndLogin() {
+        main.post {
+            val cm = CookieManager.getInstance()
+            cm.removeAllCookies {
+                cm.flush()
+                web.clearCache(true)
+                navigateToLogin()
+            }
         }
     }
 
@@ -147,6 +353,7 @@ class PlayerHost private constructor(activity: Activity) {
 
     fun detach(activity: Activity) {
         if (contextWrapper.baseContext != activity) return
+        dismissAuthPopup()
         ui = null
         (web.parent as? ViewGroup)?.removeView(web)
         flushCookies()
@@ -158,6 +365,7 @@ class PlayerHost private constructor(activity: Activity) {
     }
 
     private fun destroyHost() {
+        dismissAuthPopup()
         web.destroy()
         synchronized(Companion) {
             if (instance === this) instance = null
@@ -174,15 +382,25 @@ class PlayerHost private constructor(activity: Activity) {
     fun reload() {
         main.post {
             val nextMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
-            if (nextMode != currentUaMode) {
+            if (nextMode != currentUaMode || !usingAuthUa) {
                 currentUaMode = nextMode
-                web.settings.userAgentString = WebViewPolicy.resolveUserAgent(nextMode, defaultWebViewUa)
+                if (!usingAuthUa) {
+                    web.settings.userAgentString = WebViewPolicy.resolveUserAgent(nextMode, defaultWebViewUa)
+                }
             }
             web.reload()
         }
     }
 
     fun goBack(): Boolean {
+        if (authPopupDialog?.isShowing == true) {
+            if (authPopupWeb?.canGoBack() == true) {
+                authPopupWeb?.goBack()
+            } else {
+                dismissAuthPopup()
+            }
+            return true
+        }
         if (!web.canGoBack()) return false
         web.goBack()
         return true

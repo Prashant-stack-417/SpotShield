@@ -618,6 +618,8 @@
   $("#back-to-player").onclick = () => api.runtime.sendMessage({ type: "closeDashboard" });
   $("#reload-tabs").onclick = () => api.runtime.sendMessage({ type: "reloadSpotifyTabs" });
   $("#open-battery-settings").onclick = () => api.runtime.sendMessage({ type: "openBatterySettings" });
+  $("#open-login")?.addEventListener("click", () => api.runtime.sendMessage({ type: "openLogin" }));
+  $("#clear-cookies")?.addEventListener("click", () => api.runtime.sendMessage({ type: "clearCookies" }));
   $("#clear-cache").onclick = async () => {
     Object.keys(localStorage).filter((k) => k.startsWith("spotshield-cache:")).forEach((k) => localStorage.removeItem(k));
     await api.runtime.sendMessage({ type: "ensureCssMap", force: true });

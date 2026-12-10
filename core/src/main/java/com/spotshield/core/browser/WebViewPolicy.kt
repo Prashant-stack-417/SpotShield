@@ -18,15 +18,33 @@ object WebViewPolicy {
         "spotifycdn.com",
         "scdn.co",
         "spotify.net",
+        "spotify.link",
+        "spoti.fi",
         "google.com",
         "gstatic.com",
         "googleusercontent.com",
+        "googleapis.com",
         "facebook.com",
         "fbcdn.net",
         "apple.com",
+        "cdn-apple.com",
+        "icloud.com",
         "recaptcha.net",
         "hcaptcha.com",
-        "arkoselabs.com"
+        "arkoselabs.com",
+        "funcaptcha.com",
+        "challenges.cloudflare.com",
+        "cloudflare.com"
+    )
+
+    private val AUTH_DOMAINS = setOf(
+        "accounts.spotify.com",
+        "login.spotify.com",
+        "challenge.spotify.com",
+        "challenges.cloudflare.com",
+        "facebook.com",
+        "apple.com",
+        "google.com"
     )
 
     private val DRM_ALLOWED_DOMAINS = setOf("spotify.com")
@@ -52,6 +70,12 @@ object WebViewPolicy {
     fun isPlayerUrl(url: String?): Boolean =
         isHttpsUrl(url) && hostMatchesDomain(extractHost(url), PLAYER_HOST) &&
             extractHost(url) == PLAYER_HOST
+
+    fun isAuthUrl(url: String?): Boolean {
+        if (!isHttpsUrl(url)) return false
+        val host = extractHost(url) ?: return false
+        return AUTH_DOMAINS.any { hostMatchesDomain(host, it) }
+    }
 
     fun isAllowedPlayerNavigation(url: String?): Boolean {
         if (!isHttpsUrl(url)) return false

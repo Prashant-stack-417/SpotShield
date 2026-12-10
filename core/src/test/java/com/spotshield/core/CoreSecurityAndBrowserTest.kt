@@ -22,6 +22,11 @@ class CoreSecurityAndBrowserTest {
 
         assertTrue(WebViewPolicy.isAllowedPlayerNavigation("https://accounts.spotify.com/en/login"))
         assertTrue(WebViewPolicy.isAllowedPlayerNavigation("https://accounts.google.com/o/oauth2/v2/auth"))
+        assertTrue(WebViewPolicy.isAllowedPlayerNavigation("https://challenges.cloudflare.com/turnstile/v0/api.js"))
+        assertTrue(WebViewPolicy.isAllowedPlayerNavigation("https://appleid.apple.com/auth/authorize"))
+        assertTrue(WebViewPolicy.isAuthUrl("https://accounts.spotify.com/en/login"))
+        assertTrue(WebViewPolicy.isAuthUrl("https://challenges.cloudflare.com/"))
+        assertFalse(WebViewPolicy.isAuthUrl("https://open.spotify.com/"))
         assertFalse(WebViewPolicy.isAllowedPlayerNavigation("spotify:track:123"))
         assertFalse(WebViewPolicy.isAllowedPlayerNavigation("http://open.spotify.com/"))
         assertFalse(WebViewPolicy.isAllowedPlayerNavigation("https://unknown-tracker.example.net/"))

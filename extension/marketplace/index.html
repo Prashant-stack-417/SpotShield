@@ -202,6 +202,7 @@
             <label class="setting"><div><strong>Safe Mode (Recovery)</strong><small>Boot Spotify Web Player with all custom themes, CSS, and extensions disabled.</small></div><input type="checkbox" class="switch" id="safe-mode-switch"></label>
             <div class="setting"><div><strong>GitHub Token (Optional)</strong><small>Raises GitHub Marketplace rate limits; stored locally and never exposed to extensions or the Spotify WebView.</small></div><input id="gh-token" class="input mono" type="password" placeholder="ghp_…" autocomplete="off" aria-label="GitHub token"></div>
             <div class="setting"><div><strong>Refresh Class Map &amp; Caches</strong><small>Re-fetch Spicetify's latest <code>css-map.json</code> and clear marketplace cache.</small></div><button class="btn ghost small" id="clear-cache">Refresh</button></div>
+            <div class="setting"><div><strong>Spotify Account Login</strong><small>Open Spotify email/code login directly, or clear WebView cookies if sign-in gets stuck. (Google blocks "Continue with Google" in Android WebViews — use Spotify email &amp; password or email code.)</small></div><div class="row-gap wrap"><button class="btn ghost small" id="open-login">Open Login</button><button class="btn danger small" id="clear-cookies">Clear Cookies</button></div></div>
           </div>
         </div>
 

@@ -414,6 +414,20 @@ class MainActivity : Activity(), PlayerHost.Ui {
                         main.post { openBatteryOptimizationSettings() }
                         JSONObject().put("ok", true).toString()
                     }
+                    "openLogin" -> {
+                        main.post {
+                            showDashboard(false)
+                            player.navigateToLogin()
+                        }
+                        JSONObject().put("ok", true).toString()
+                    }
+                    "clearCookies" -> {
+                        main.post {
+                            showDashboard(false)
+                            player.clearSessionCookiesAndLogin()
+                        }
+                        JSONObject().put("ok", true).toString()
+                    }
                     else -> "{}"
                 }
             } catch (_: Exception) {
