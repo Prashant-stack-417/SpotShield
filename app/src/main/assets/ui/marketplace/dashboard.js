@@ -679,6 +679,7 @@
   $("#reload-tabs").onclick = () => api.runtime.sendMessage({ type: "reloadSpotifyTabs" });
   $("#open-battery-settings").onclick = () => api.runtime.sendMessage({ type: "openBatterySettings" });
   $("#open-login")?.addEventListener("click", () => api.runtime.sendMessage({ type: "openLogin" }));
+  $("#open-liked-songs")?.addEventListener("click", () => api.runtime.sendMessage({ type: "openLikedSongs" }));
   $("#clear-cookies")?.addEventListener("click", () => api.runtime.sendMessage({ type: "clearCookies" }));
   $("#clear-cache").onclick = async () => {
     Object.keys(localStorage).filter((k) => k.startsWith("spotshield-cache:")).forEach((k) => localStorage.removeItem(k));
@@ -727,8 +728,8 @@
   // ------------------------------------------------------------------ Navigation & Boot
   const loaded = {};
   function switchView(name) {
-    name = String(name || "playback").split(":")[0];
-    if (!$(`.view[data-view="${name}"]`)) name = "playback";
+    name = String(name || "themes").split(":")[0];
+    if (!$(`.view[data-view="${name}"]`)) name = "themes";
     $$(".nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
     $$(".view").forEach((v) => v.classList.toggle("active", v.dataset.view === name));
     if (name === "themes" && !loaded.themes) { loaded.themes = 1; loadOfficialThemes(); loadCommunityThemes(); }

@@ -33,9 +33,13 @@
 
   // Lightweight MediaSession lock-screen / Bluetooth command forwarder
   window.__spotshieldCommand = (cmd) => {
-    const S = window.Spicetify;
     const action = typeof cmd === "string" ? cmd : (cmd && cmd.action) || "";
     try {
+      if (action === "openLikedSongs") {
+        window.__spotshield?.openLikedSongs?.();
+        return;
+      }
+      const S = window.Spicetify;
       if (!S || !S.Player) return;
       switch (action) {
         case "play": S.Player.play(); break;
@@ -91,7 +95,7 @@
     }
     pushTrack();
 
-    const btn = document.querySelector('#spectra-topbar button[aria-label^="SpotShield"], #spotshield-mobile-controls button[data-spotshield-open="true"]');
+    const btn = document.querySelector('#spectra-topbar button[aria-label^="SpotShield"]');
     const present = !!(btn && btn.isConnected && btn.getBoundingClientRect().width >= 8);
     if (present !== lastButton) {
       lastButton = present;

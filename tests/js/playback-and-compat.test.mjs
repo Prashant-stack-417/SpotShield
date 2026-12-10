@@ -127,6 +127,79 @@ test("Spicetify.Player falls back to aria-label footer buttons when PlayerAPI is
   }
 });
 
+test("Spicetify.Player falls back to sibling transport buttons and Compat.getLikedTracks normalizes tracks", async () => {
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevLs = globalThis.localStorage;
+  const prevXhr = globalThis.XMLHttpRequest;
+  const clicks = [];
+  const makeBtn = (tagName, name, aria) => ({
+    tagName,
+    disabled: false,
+    getAttribute: (k) => (k === "aria-label" ? aria : null),
+    click: () => clicks.push(name),
+    querySelector: () => null,
+  });
+  const shuffleB = makeBtn("BUTTON", "shuffle", "Shuffle");
+  const prevB = makeBtn("BUTTON", "prev", "");
+  const playB = makeBtn("BUTTON", "play", "Pause");
+  const nextB = makeBtn("BUTTON", "next", "");
+  const repeatB = makeBtn("BUTTON", "repeat", "Repeat");
+  const row = { children: [shuffleB, prevB, playB, nextB, repeatB] };
+  [shuffleB, prevB, playB, nextB, repeatB].forEach((b) => { b.parentElement = row; });
+  globalThis.document = {
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() {},
+    querySelector: (sel) => (sel.includes("control-button-playpause") ? playB : null),
+    querySelectorAll: (sel) => (sel.includes("control-button-playpause") ? [playB] : []),
+    createElement: () => ({ style: {}, setAttribute() {}, append() {}, remove() {} }),
+    getElementById: () => null,
+    body: { append() {}, click() {}, children: [] },
+  };
+  globalThis.XMLHttpRequest = class {};
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.window = { location: { pathname: "/", search: "", hash: "" }, addEventListener() {} };
+  let dispose = null;
+  try {
+    const compat = Compat.createCompatEngine({
+      platform: {
+        LibraryAPI: {
+          getTracks: async () => ({
+            totalLength: 1,
+            items: [{
+              uri: "spotify:track:abc",
+              name: "Liked Song",
+              artists: [{ name: "Artist A" }],
+              album: { name: "Album B", images: [{ url: "https://i.scdn.co/image/1" }] },
+              duration: { milliseconds: 185000 },
+            }],
+          }),
+        },
+      },
+      react: null,
+      reactDOM: null,
+      jsx: null,
+    }, () => () => {});
+    dispose = compat.installSpicetify("3.0.0");
+    assert.equal(globalThis.window.Spicetify.Player.next(), true);
+    assert.equal(globalThis.window.Spicetify.Player.back(), true);
+    assert.deepEqual(clicks, ["next", "prev"]);
+
+    const liked = await compat.getLikedTracks(0, 50);
+    assert.equal(liked.total, 1);
+    assert.equal(liked.items[0].name, "Liked Song");
+    assert.equal(liked.items[0].artists, "Artist A");
+    assert.equal(globalThis.window.Spicetify.getLikedTracks, undefined);
+  } finally {
+    if (dispose) dispose();
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+    globalThis.localStorage = prevLs;
+    globalThis.XMLHttpRequest = prevXhr;
+  }
+});
+
 test("SpotShield runtime sets device-width viewport and skips tracks on horizontal swipe", () => {
   const prevWin = globalThis.window;
   const prevDoc = globalThis.document;
@@ -160,13 +233,15 @@ test("SpotShield runtime sets device-width viewport and skips tracks on horizont
     getBoundingClientRect: () => ({ width: 0, height: 0, top: 0, bottom: 0 }),
   });
   const skipped = [];
+  const captureFlags = {};
   const winMock = {
     innerWidth: 412,
     innerHeight: 915,
     location: { hostname: "open.spotify.com", pathname: "/", search: "", hash: "" },
-    addEventListener(type, fn) {
+    addEventListener(type, fn, opts) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
+      captureFlags[type] = !!(opts && opts.capture);
     },
     removeEventListener() {},
     Spicetify: {
@@ -199,6 +274,7 @@ test("SpotShield runtime sets device-width viewport and skips tracks on horizont
     require("../../extension/runtime/spotshield-runtime.js");
     const rt = globalThis.__spotshield;
     assert.ok(rt && typeof rt.apply === "function");
+    assert.equal(typeof rt.openLikedSongs, "function");
     rt.apply({
       enabled: true,
       safeMode: false,
@@ -207,6 +283,8 @@ test("SpotShield runtime sets device-width viewport and skips tracks on horizont
       scripts: [],
     });
     assert.equal(viewportContent, "width=device-width, initial-scale=1, viewport-fit=cover");
+    assert.equal(captureFlags.touchstart, true);
+    assert.equal(captureFlags.touchend, true);
 
     const fire = (type, payload) => {
       for (const fn of listeners.get(type) || []) fn(payload);
@@ -238,7 +316,6 @@ test("SpotShield runtime sets device-width viewport and skips tracks on horizont
     }
     assert.deepEqual(skipped, ["next", "prev"]);
   } finally {
-    if (globalThis.__spotshield?.syncMobileControls) globalThis.__spotshield.syncMobileControls(false);
     globalThis.window = prevWin;
     globalThis.document = prevDoc;
     globalThis.location = prevLoc;

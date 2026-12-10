@@ -41,77 +41,228 @@
     opacity: 1 !important;
   }
 
+  /* Prevent image drag during album artwork swipes and hide Get App upsell banners */
+  img {
+    -webkit-user-drag: none;
+    user-select: none;
+  }
+
   [data-testid="now-playing-bar"] [data-testid="volume-bar"],
   [data-testid="now-playing-bar"] [data-testid="pip-toggle-button"],
-  [data-testid="now-playing-bar"] [data-testid="fullscreen-mode-button"] {
+  [data-testid="now-playing-bar"] [data-testid="fullscreen-mode-button"],
+  [data-testid*="mobile-banner"],
+  button[data-testid*="open-app"],
+  a[href*="open.spotify.com/download"] {
     display: none !important;
   }
 }
 
-/* SpotShield Mobile Control Bar (shown when native Spotify Mobile Web hides skip/shuffle/repeat) */
-#spotshield-mobile-controls {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(var(--spotshield-bottom-offset, 74px) + env(safe-area-inset-bottom, 0px));
-  z-index: 2147482900;
+/* Native-styled Liked Songs entry injected on Spotify Mobile Web Library (/collection) */
+#spotshield-liked-pin {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(18, 18, 18, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  gap: 12px;
+  width: calc(100% - 24px);
+  margin: 10px 12px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
   color: #ffffff;
-  touch-action: pan-y;
-}
-
-#spotshield-mobile-controls button {
-  appearance: none;
-  border: none;
-  background: transparent;
-  color: #d4d4d8;
-  width: 38px;
-  height: 36px;
-  padding: 0;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
+  text-align: left;
   cursor: pointer;
 }
 
-#spotshield-mobile-controls button:active {
-  transform: scale(0.92);
-  background: rgba(255, 255, 255, 0.14);
+#spotshield-liked-pin:active {
+  background: rgba(255, 255, 255, 0.12);
 }
 
-#spotshield-mobile-controls button.primary {
-  background: #1db954;
-  color: #051109;
-  width: 40px;
+#spotshield-liked-pin .ss-liked-art {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #450af5, #8e8ee5 62%, #c4efd9);
+  color: #ffffff;
 }
 
-#spotshield-mobile-controls button.active {
-  color: #1db954;
-}
-
-#spotshield-mobile-controls button svg {
-  width: 18px;
-  height: 18px;
+#spotshield-liked-pin .ss-liked-art svg {
+  width: 22px;
+  height: 22px;
   fill: currentColor;
 }
 
-#spotshield-mobile-controls button .ss-badge {
-  position: absolute;
-  top: 2px;
-  right: 3px;
-  font: 700 9px/1 system-ui, sans-serif;
-  color: #1db954;
+#spotshield-liked-pin .ss-liked-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+#spotshield-liked-pin .ss-liked-meta strong {
+  display: block;
+  font: 600 15px/1.25 system-ui, -apple-system, sans-serif;
+}
+
+#spotshield-liked-pin .ss-liked-meta span {
+  display: block;
+  margin-top: 2px;
+  color: #b3b3b3;
+  font: 400 12.5px/1.25 system-ui, -apple-system, sans-serif;
+}
+
+/* Liked Songs sheet modal */
+#spotshield-liked-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483200;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+#spotshield-liked-sheet .ss-sheet-box {
+  width: min(560px, 100%);
+  height: 88vh;
+  max-height: 88vh;
+  background: #121212;
+  color: #ffffff;
+  border-radius: 20px 20px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+#spotshield-liked-sheet .ss-sheet-head {
+  padding: 14px 16px 12px;
+  background: linear-gradient(180deg, rgba(69, 10, 245, 0.55), rgba(18, 18, 18, 0.95));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#spotshield-liked-sheet .ss-sheet-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+#spotshield-liked-sheet .ss-sheet-head small {
+  color: #d4d4d8;
+  font-size: 12px;
+}
+
+#spotshield-liked-sheet .ss-sheet-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#spotshield-liked-sheet .ss-pill-btn {
+  appearance: none;
+  border: none;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font: 600 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+#spotshield-liked-sheet .ss-pill-btn.play {
+  background: #1ed760;
+  color: #051109;
+}
+
+#spotshield-liked-sheet .ss-pill-btn.close {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+#spotshield-liked-sheet .ss-search-bar {
+  padding: 8px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+#spotshield-liked-sheet .ss-search-bar input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #ffffff;
+  font: 14px system-ui, sans-serif;
+}
+
+#spotshield-liked-sheet .ss-sheet-list {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 8px 20px;
+}
+
+#spotshield-liked-sheet .ss-track-row {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+#spotshield-liked-sheet .ss-track-row:active {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+#spotshield-liked-sheet .ss-track-row img {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #222;
+  flex: none;
+}
+
+#spotshield-liked-sheet .ss-track-info {
+  flex: 1;
+  min-width: 0;
+}
+
+#spotshield-liked-sheet .ss-track-info strong,
+#spotshield-liked-sheet .ss-track-info span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#spotshield-liked-sheet .ss-track-info strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#spotshield-liked-sheet .ss-track-info span {
+  font-size: 12.5px;
+  color: #a7a7a7;
+  margin-top: 2px;
+}
+
+#spotshield-liked-sheet .ss-sheet-status {
+  padding: 20px 14px;
+  text-align: center;
+  color: #b3b3b3;
+  font-size: 13px;
 }
 
 #spotshield-swipe-toast {

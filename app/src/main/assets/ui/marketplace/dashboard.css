@@ -1,25 +1,25 @@
 /* SpotShield Web Dashboard Stylesheet (derived from Spectra MIT, tailored for OnePlus 11 & SpotShield Green) */
 :root {
-  --bg: #0c100e;
-  --bg-sunk: #080b09;
-  --surface: #131a16;
-  --surface-2: #19221d;
-  --surface-hover: #1f2a24;
-  --surface-active: #25332b;
+  --bg: #111214;
+  --bg-sunk: #14171a;
+  --surface: #1b1d21;
+  --surface-2: #23262b;
+  --surface-hover: #2b2f35;
+  --surface-active: #2e3338;
   --border: rgba(255, 255, 255, .08);
-  --border-strong: rgba(255, 255, 255, .15);
-  --text: #f1f5f2;
-  --text-2: #aebcb2;
-  --text-3: #76857b;
+  --border-strong: rgba(255, 255, 255, .14);
+  --text: #f2f3f5;
+  --text-2: #b5bac1;
+  --text-3: #80848e;
   --accent: #1ed760;
   --accent-hover: #2fe36f;
   --accent-soft: rgba(30, 215, 96, .14);
   --live: #1ed760;
-  --warn: #e3ac45;
-  --warn-soft: rgba(227, 172, 69, .14);
-  --danger: #ec5f6a;
-  --danger-soft: rgba(236, 95, 106, .14);
-  --r-xs: 5px; --r-sm: 8px; --r-md: 10px; --r-lg: 14px;
+  --warn: #f0b232;
+  --warn-soft: rgba(240, 178, 50, .14);
+  --danger: #f23f42;
+  --danger-soft: rgba(242, 63, 66, .14);
+  --r-xs: 6px; --r-sm: 10px; --r-md: 12px; --r-lg: 16px;
   --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   color-scheme: dark;
 }
@@ -94,6 +94,9 @@ textarea.input { width: 100%; height: auto; min-height: 160px; padding: 10px 12p
 .state.warn { color: var(--warn); } .state.warn::before { background: var(--warn); }
 .state.bad { color: var(--danger); } .state.bad::before { background: var(--danger); }
 
+.liked-hub { border-color: rgba(142, 142, 229, .26); }
+.liked-hub-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.liked-hub-art { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; flex: none; font-size: 20px; color: #fff; background: linear-gradient(135deg, #450af5, #8e8ee5 65%, #c4efd9); }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); margin-bottom: 14px; overflow: hidden; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 12px 14px 0; flex-wrap: wrap; }
 .panel-head h2 { font-size: 14px; font-weight: 650; }
@@ -217,20 +220,30 @@ textarea.input { width: 100%; height: auto; min-height: 160px; padding: 10px 12p
 
 @media (max-width: 860px) {
   .app { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: sticky; top: 0; z-index: 20; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px 6px; border-right: 0; border-bottom: 1px solid var(--border); }
+  /* Discord-style mobile top header */
+  .sidebar { position: sticky; top: 0; z-index: 30; height: auto; flex-direction: row; align-items: center; gap: 8px; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--border); background: rgba(20, 23, 26, .95); backdrop-filter: blur(14px); }
   .brand-ver, .nav-label, .master small { display: none; }
   .brand { padding: 0; }
-  .nav { order: 3; flex: 1 0 100%; width: 100%; flex-direction: row; overflow-x: auto; scrollbar-width: none; gap: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
-  .nav button { height: 34px; padding: 0 10px; font-size: 13px; flex: none; }
+  /* Discord-style fixed mobile bottom navigation dock */
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; flex-direction: row; justify-content: space-around; align-items: stretch; gap: 0; padding: 4px 4px calc(6px + env(safe-area-inset-bottom, 0px)); background: rgba(20, 23, 26, .97); backdrop-filter: blur(18px); border-top: 1px solid var(--border-strong); overflow-x: auto; scrollbar-width: none; }
+  .nav button { flex: 1 1 0; min-width: 48px; height: 52px; padding: 4px 2px; flex-direction: column; justify-content: center; gap: 3px; border-radius: 10px; font-size: 10px; font-weight: 600; text-align: center; }
+  .nav button svg { width: 19px; height: 19px; }
+  .nav button.active { background: rgba(30, 215, 96, .12); color: #fff; }
   .sidebar-foot { margin: 0 0 0 auto; padding: 0; border: 0; flex-direction: row; align-items: center; gap: 6px; }
-  .sidebar-foot .btn { height: 30px; padding: 0 10px; width: auto; }
+  .sidebar-foot .btn { height: 32px; padding: 0 11px; width: auto; border-radius: 999px; }
+  .sidebar-foot .btn#back-to-player { background: var(--accent); color: #05160b; box-shadow: none; }
   .master { padding: 4px 6px; }
   .master > span { display: none; }
-  .main { padding: 14px 12px 64px; }
+  .main { padding: 14px 12px calc(86px + env(safe-area-inset-bottom, 0px)); }
   .colors-layout { grid-template-columns: 1fr; }
   .now { grid-template-columns: 1fr; }
   .setting { flex-wrap: wrap; }
   .pal { grid-template-columns: 26px minmax(0, 1fr) 76px 26px; padding: 4px 10px; }
+  /* Discord-style rounded bottom sheet drawers on mobile */
+  .drawer { align-items: flex-end; justify-content: center; }
+  .drawer-box { width: 100%; height: auto; max-height: 88vh; border-left: 0; border-top: 1px solid var(--border-strong); border-radius: 20px 20px 0 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .drawer-box::before { content: ""; display: block; width: 38px; height: 4px; margin: 0 auto 12px; border-radius: 999px; background: rgba(255, 255, 255, .24); }
+  #toasts { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); right: 12px; left: 12px; align-items: center; }
 }
 @media (max-width: 520px) {
   .grid, .grid.compact { grid-template-columns: 1fr 1fr; gap: 12px; }

@@ -160,39 +160,65 @@
     installNetworkCapture();
     const q = (sel) => document.querySelector(sel);
     const clickTestId = (id) => { const b = q(`[data-testid="${id}"]`); if (b && !b.disabled) { b.click(); return true; } return false; };
-    function clickPlayerControl(testIds, ariaPatterns) {
-      for (const id of testIds) {
-        if (clickTestId(id)) return true;
-      }
-      const roots = document.querySelectorAll('[data-testid="now-playing-bar"], footer, [role="contentinfo"]');
-      const containers = roots.length ? Array.from(roots) : [document];
-      for (const rootEl of containers) {
-        const btns = rootEl.querySelectorAll ? rootEl.querySelectorAll("button[aria-label]") : [];
-        for (const b of btns) {
-          if (b.disabled) continue;
-          const lbl = b.getAttribute("aria-label") || "";
-          if (ariaPatterns.some((re) => re.test(lbl))) {
-            b.click();
-            return true;
-          }
-        }
-      }
-      return false;
+    function isPlayableBtn(b) {
+      if (!b || b.disabled) return false;
+      if (b.closest && b.closest('[data-testid="tracklist-row"], [data-testid="card"]')) return false;
+      return true;
     }
     function findControlButton(testIds, ariaPatterns) {
       for (const id of testIds) {
-        const b = q(`[data-testid="${id}"]`);
-        if (b) return b;
+        const list = document.querySelectorAll ? document.querySelectorAll(`[data-testid="${id}"]`) : [];
+        for (const b of list) {
+          if (b && (!b.closest || !b.closest('[data-testid="tracklist-row"], [data-testid="card"]'))) return b;
+        }
+        const single = q(`[data-testid="${id}"]`);
+        if (single) return single;
       }
-      const roots = document.querySelectorAll('[data-testid="now-playing-bar"], footer, [role="contentinfo"]');
-      for (const rootEl of roots) {
+      const roots = document.querySelectorAll('[data-testid="now-playing-bar"], footer, [role="contentinfo"], [role="dialog"], [data-testid*="now-playing"], main');
+      const containers = roots.length ? Array.from(roots) : [document];
+      if (document && containers[containers.length - 1] !== document) containers.push(document);
+      for (const rootEl of containers) {
         const btns = rootEl.querySelectorAll ? rootEl.querySelectorAll("button[aria-label]") : [];
         for (const b of btns) {
+          if (b.closest && b.closest('[data-testid="tracklist-row"], [data-testid="card"]')) continue;
           const lbl = b.getAttribute("aria-label") || "";
           if (ariaPatterns.some((re) => re.test(lbl))) return b;
         }
       }
       return null;
+    }
+    function clickTransportSibling(dir) {
+      const playBtn = findControlButton(["control-button-playpause", "control-button-play", "control-button-pause", "play-pause-button"], [/^(Play|Pause)(\b|$)/i]);
+      if (!playBtn || !playBtn.parentElement) return false;
+      let cur = playBtn;
+      for (let depth = 0; depth < 3 && cur && cur.parentElement; depth++) {
+        const parent = cur.parentElement;
+        const children = Array.from(parent.children || []).filter((el) => el && el.tagName && (el.tagName === "BUTTON" || (el.querySelector && el.querySelector("button"))));
+        if (children.length >= 3 && children.length <= 7) {
+          const idx = children.indexOf(cur);
+          const targetIdx = dir === "next" ? idx + 1 : dir === "back" ? idx - 1 : -1;
+          const slot = targetIdx >= 0 && targetIdx < children.length ? children[targetIdx] : null;
+          const btn = slot ? (slot.tagName === "BUTTON" ? slot : slot.querySelector("button")) : null;
+          if (isPlayableBtn(btn)) {
+            btn.click();
+            return true;
+          }
+        }
+        cur = parent;
+      }
+      return false;
+    }
+    function clickPlayerControl(testIds, ariaPatterns, siblingDir) {
+      for (const id of testIds) {
+        if (clickTestId(id)) return true;
+      }
+      const b = findControlButton(testIds, ariaPatterns);
+      if (isPlayableBtn(b)) {
+        b.click();
+        return true;
+      }
+      if (siblingDir) return clickTransportSibling(siblingDir);
+      return false;
     }
     const playerEvents = createEmitter();
 
@@ -241,7 +267,7 @@
 
     function domPlayerState() {
       const md = navigator.mediaSession && navigator.mediaSession.metadata;
-      const playBtn = findControlButton(["control-button-playpause", "play-pause-button"], [/^(Play|Pause)$/i]);
+      const playBtn = findControlButton(["control-button-playpause", "control-button-play", "control-button-pause", "play-pause-button"], [/^(Play|Pause)(\b|$)/i]);
       const label = (playBtn && playBtn.getAttribute("aria-label")) || "";
       const media = mediaEl();
       const mediaPlaying = media ? (!media.paused && !media.ended) : false;
@@ -304,11 +330,11 @@
       removeEventListener(type, fn) { playerEvents.off(type, fn); },
       dispatchEvent(ev) { playerEvents.emit(ev.type, ev.data); },
       isPlaying() { return !currentState().isPaused; },
-      play() { const a = playerAPI(); if (a?.resume) return a.resume(); if (!Player.isPlaying()) { if (!clickPlayerControl(["control-button-playpause", "play-pause-button"], [/^(Play|Pause)$/i])) { const m = mediaEl(); if (m?.play) m.play().catch(() => {}); } } },
-      pause() { const a = playerAPI(); if (a?.pause) return a.pause(); if (Player.isPlaying()) { if (!clickPlayerControl(["control-button-playpause", "play-pause-button"], [/^(Play|Pause)$/i])) { const m = mediaEl(); if (m?.pause) m.pause(); } } },
+      play() { const a = playerAPI(); if (a?.resume) { try { const r = a.resume(); if (r?.catch) r.catch(() => clickPlayerControl(["control-button-playpause", "control-button-play", "play-pause-button"], [/^(Play|Pause)(\b|$)/i])); return true; } catch {} } if (!Player.isPlaying()) { if (!clickPlayerControl(["control-button-playpause", "control-button-play", "play-pause-button"], [/^(Play|Pause)(\b|$)/i])) { const m = mediaEl(); if (m?.play) m.play().catch(() => {}); } } },
+      pause() { const a = playerAPI(); if (a?.pause) { try { const r = a.pause(); if (r?.catch) r.catch(() => clickPlayerControl(["control-button-playpause", "control-button-pause", "play-pause-button"], [/^(Play|Pause)(\b|$)/i])); return true; } catch {} } if (Player.isPlaying()) { if (!clickPlayerControl(["control-button-playpause", "control-button-pause", "play-pause-button"], [/^(Play|Pause)(\b|$)/i])) { const m = mediaEl(); if (m?.pause) m.pause(); } } },
       togglePlay() { Player.isPlaying() ? Player.pause() : Player.play(); },
-      next() { const a = playerAPI(); if (a?.skipToNext) return a.skipToNext(); return clickPlayerControl(["control-button-skip-forward", "next-button"], [/^(Next|Skip forward|Next track)/i]); },
-      back() { const a = playerAPI(); if (a?.skipToPrevious) return a.skipToPrevious(); return clickPlayerControl(["control-button-skip-back", "previous-button"], [/^(Previous|Skip back|Previous track)/i]); },
+      next() { const fallback = () => clickPlayerControl(["control-button-skip-forward", "control-button-skip-next", "skip-forward-button", "next-button"], [/^(Next|Skip forward|Next track|Next song)/i], "next"); const a = playerAPI(); if (a?.skipToNext) { try { const r = a.skipToNext(); if (r?.catch) r.catch(fallback); return true; } catch {} } return fallback(); },
+      back() { const fallback = () => clickPlayerControl(["control-button-skip-back", "control-button-skip-previous", "skip-back-button", "previous-button"], [/^(Previous|Skip back|Previous track|Previous song)/i], "back"); const a = playerAPI(); if (a?.skipToPrevious) { try { const r = a.skipToPrevious(); if (r?.catch) r.catch(fallback); return true; } catch {} } return fallback(); },
       getProgress() { return currentProgress(); },
       getDuration() { return currentState().duration || 0; },
       getProgressPercent() { const d = Player.getDuration(); return d ? Player.getProgress() / d : 0; },
@@ -538,6 +564,11 @@
         if (host.parentElement !== spot.parent || host.nextElementSibling !== before) spot.parent.insertBefore(host, before);
       } else if (!host.isConnected || !host.classList.contains("floating")) {
         host.classList.add("floating");
+        try {
+          const hit = document.elementFromPoint(Math.max(16, (window.innerWidth || 0) - 30), 28);
+          const blocker = hit && !host.contains(hit) && hit.closest && hit.closest("button, a[href], [role='button']");
+          host.classList.toggle("shift-left", !!blocker);
+        } catch {}
         document.body.append(host);
       }
       return host;
@@ -1088,7 +1119,7 @@
       (function findPlatform() {
         if (disposed) return;
         let raw = null;
-        if (document.querySelector('[data-testid="global-nav-bar"], [data-testid="now-playing-bar"]')) {
+        if (document.querySelector('#main, .Root, [data-testid="global-nav-bar"], [data-testid="now-playing-bar"], button')) {
           try { raw = discoverPlatform(); } catch (e) { warn("Platform discovery error", e); }
         }
         if (raw) {
@@ -1137,6 +1168,64 @@
       resetTopbarFloat: () => { topbarFloat = false; },
       installSpicetify,
       createExtensionGuards,
+      async getLikedTracks(offset = 0, limit = 50) {
+        const lib = runtimeState.platform?.LibraryAPI;
+        if (lib && typeof lib.getTracks === "function") {
+          try {
+            const res = await lib.getTracks({ offset, limit });
+            if (res && Array.isArray(res.items)) {
+              return {
+                total: typeof res.totalLength === "number" ? res.totalLength : res.items.length,
+                items: res.items.map((t) => ({
+                  uri: t.uri || "",
+                  id: SpotShieldURI.from(t.uri)?.id || "",
+                  name: t.name || "Unknown track",
+                  artists: Array.isArray(t.artists) ? t.artists.map((a) => a && a.name).filter(Boolean).join(", ") : "",
+                  album: t.album?.name || "",
+                  art: t.album?.images?.[0]?.url || "",
+                  durationMs: t.duration?.milliseconds || 0,
+                })).filter((x) => x.uri || x.name),
+              };
+            }
+          } catch {}
+        }
+        const data = await cosmos("GET", "me/tracks", { limit, offset });
+        const rows = Array.isArray(data?.items) ? data.items : [];
+        return {
+          total: typeof data?.total === "number" ? data.total : rows.length,
+          items: rows.map((entry) => {
+            const t = entry && entry.track ? entry.track : entry;
+            if (!t) return null;
+            const imgs = t.album?.images || [];
+            return {
+              uri: t.uri || (t.id ? `spotify:track:${t.id}` : ""),
+              id: t.id || SpotShieldURI.from(t.uri)?.id || "",
+              name: t.name || "Unknown track",
+              artists: Array.isArray(t.artists) ? t.artists.map((a) => a && a.name).filter(Boolean).join(", ") : "",
+              album: t.album?.name || "",
+              art: (imgs[1] || imgs[0])?.url || "",
+              durationMs: t.duration_ms || 0,
+            };
+          }).filter(Boolean),
+        };
+      },
+      playLikedTrack(uris, index = 0) {
+        const list = Array.isArray(uris) ? uris.filter(Boolean) : [];
+        const target = list[index] || list[0];
+        if (!target) return false;
+        const a = playerAPI();
+        if (a && typeof a.play === "function") {
+          try {
+            if (list.length > 1) {
+              const p = a.play({ uris: list }, {}, { skipTo: { index, uri: target } });
+              if (p && typeof p.catch === "function") p.catch(() => Player.playUri(target));
+              return true;
+            }
+          } catch {}
+        }
+        Player.playUri(target);
+        return true;
+      },
       authDiagnostics: () => ({
         hasToken: !!internalAccessToken(),
         hasClientToken: !!spotifyAuth.clientToken,

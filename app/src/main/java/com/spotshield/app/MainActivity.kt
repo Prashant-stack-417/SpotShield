@@ -96,8 +96,8 @@ class MainActivity : Activity(), PlayerHost.Ui {
         root.addView(dash, FrameLayout.LayoutParams(-1, -1))
 
         fab = createFab().also { btn ->
-            val lp = FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM or Gravity.START).apply {
-                setMargins(dp(12), 0, 0, dp(88))
+            val lp = FrameLayout.LayoutParams(dp(40), dp(40), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, dp(12), dp(14), 0)
             }
             root.addView(btn, lp)
             btn.bringToFront()
@@ -418,6 +418,13 @@ class MainActivity : Activity(), PlayerHost.Ui {
                         main.post {
                             showDashboard(false)
                             player.navigateToLogin()
+                        }
+                        JSONObject().put("ok", true).toString()
+                    }
+                    "openLikedSongs" -> {
+                        main.post {
+                            showDashboard(false)
+                            player.dispatchCommand("openLikedSongs")
                         }
                         JSONObject().put("ok", true).toString()
                     }
