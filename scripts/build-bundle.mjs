@@ -76,23 +76,36 @@ function roundRectSdf(x, y, cx, cy, hw, hh, r) {
   return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
 }
 
-function insideShield(x, y) {
-  const dx = Math.abs(x - 0.5);
-  if (y < 0.19 || y > 0.83) return false;
-  if (y <= 0.48) return dx <= 0.25 - 0.02 * (y - 0.19);
-  const t = (y - 0.48) / (0.83 - 0.48);
-  const halfWidth = 0.244 * (1 - t * t * 0.96);
-  return dx <= halfWidth;
+function insideSpotifyWave(nx, ny) {
+  // Rotate -8.5 deg so rendered arcs tilt +8.5 deg clockwise (matching Spotify mark).
+  const theta = (-8.5 * Math.PI) / 180;
+  const ux = nx * Math.cos(theta) - ny * Math.sin(theta);
+  const uy = nx * Math.sin(theta) + ny * Math.cos(theta);
+  const waves = [
+    { yc: 1.38, r: 1.66, halfAng: 0.365, halfW: 0.092 },
+    { yc: 1.44, r: 1.44, halfAng: 0.340, halfW: 0.080 },
+    { yc: 1.50, r: 1.24, halfAng: 0.315, halfW: 0.068 },
+  ];
+  const ax = Math.abs(ux);
+  for (const w of waves) {
+    const ang = Math.atan2(ax, w.yc - uy);
+    let dist;
+    if (ang <= w.halfAng) {
+      dist = Math.abs(Math.hypot(ux, uy - w.yc) - w.r) - w.halfW;
+    } else {
+      const ex = w.r * Math.sin(w.halfAng);
+      const ey = w.yc - w.r * Math.cos(w.halfAng);
+      dist = Math.hypot(ax - ex, uy - ey) - w.halfW;
+    }
+    if (dist <= 0) return true;
+  }
+  return false;
 }
 
 function drawSpotShieldIcon(size, roundCircle) {
   const ss = 3;
   const out = Buffer.alloc(size * size * 4);
-  const bars = [
-    { x: 0.405, h: 0.14 },
-    { x: 0.500, h: 0.22 },
-    { x: 0.595, h: 0.14 },
-  ];
+  const greenR = roundCircle ? 0.495 : 0.35;
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       let r = 0;
@@ -105,35 +118,21 @@ function drawSpotShieldIcon(size, roundCircle) {
           const y = (py + (sy + 0.5) / ss) / size;
           const outer = roundCircle
             ? Math.hypot(x - 0.5, y - 0.5) - 0.49
-            : roundRectSdf(x, y, 0.5, 0.5, 0.49, 0.49, 0.22);
+            : roundRectSdf(x, y, 0.5, 0.5, 0.48, 0.48, 0.22);
           if (outer > 0) continue;
 
-          // Deep forest dark background with emerald accent glow
-          const grad = Math.min(1, Math.max(0, (x * 0.6 + y * 0.8) / 1.4));
-          let cr = 13 + 8 * grad;
-          let cg = 24 + 18 * grad;
-          let cb = 18 + 12 * grad;
-
-          if (insideShield(x, y)) {
-            const innerMargin = insideShield(x + 0.032, y) && insideShield(x - 0.032, y) &&
-              insideShield(x, y + 0.035) && insideShield(x, y - 0.035);
-            if (!innerMargin) {
-              // Bright Spotify/SpotShield emerald rim
+          // Dark #121212 plate with Spotify #1ED760 circle + #121212 curved soundwaves
+          let cr = 18;
+          let cg = 18;
+          let cb = 18;
+          const distCenter = Math.hypot(x - 0.5, y - 0.5);
+          if (distCenter <= greenR) {
+            const nx = (x - 0.5) / greenR;
+            const ny = (y - 0.5) / greenR;
+            if (!insideSpotifyWave(nx, ny)) {
               cr = 30;
               cg = 215;
               cb = 96;
-            } else {
-              // Rich emerald inner fill
-              cr = 18 + 14 * (1 - y);
-              cg = 138 + 44 * (1 - y);
-              cb = 68 + 18 * (1 - y);
-              for (const bar of bars) {
-                if (roundRectSdf(x, y, bar.x, 0.48, 0.028, bar.h / 2, 0.014) <= 0) {
-                  cr = 248;
-                  cg = 255;
-                  cb = 250;
-                }
-              }
             }
           }
           r += cr;
