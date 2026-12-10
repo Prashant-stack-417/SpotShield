@@ -1,55 +1,129 @@
-param([string]$SourceZip = "$PSScriptRoot\SpotShield-v1.0-source.zip")
+param(
+    [switch]$SkipTests,
+    [switch]$SkipBundle
+)
+
 $ErrorActionPreference = 'Stop'
-$project = 'F:\SpotShield'
+$project = Split-Path -Parent $MyInvocation.MyCommand.Path
 $tools = 'F:\SpotShield-tools'
-if (-not (Test-Path 'F:\')) { throw 'Drive F: is not available.' }
+
 if (-not (Test-Path "$project\settings.gradle.kts")) {
-    if (Test-Path $project) { throw "Existing folder $project is not a recognized Gradle project. Move it aside before extracting." }
-    if (-not (Test-Path $SourceZip)) { throw "Source ZIP not found: $SourceZip. Download it beside this script or specify -SourceZip." }
-    Expand-Archive -LiteralPath $SourceZip -DestinationPath 'F:\'
+    throw "SpotShield Gradle project not found at $project."
 }
-if (-not (Test-Path "$project\settings.gradle.kts")) { throw 'Project extraction failed.' }
-# Use an installed JDK, or Android Studio's bundled JDK.
-if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
-    $jbr = "$env:ProgramFiles\Android\Android Studio\jbr"
-    if (Test-Path "$jbr\bin\java.exe") { $env:JAVA_HOME = $jbr }
-    else {
-        $java = Get-Command java.exe -ErrorAction SilentlyContinue
-        if ($java) { $env:JAVA_HOME = Split-Path (Split-Path $java.Source -Parent) -Parent }
+
+# Locate JDK 17 (local F:\SpotShield-tools\jdk-17, JAVA_HOME, Android Studio JBR, or PATH).
+$jdkCandidates = @(
+    "$tools\jdk-17",
+    $env:JAVA_HOME,
+    "$env:ProgramFiles\Android\Android Studio\jbr"
+) | Where-Object { $_ -and (Test-Path "$_\bin\java.exe") }
+
+if ($jdkCandidates.Count -gt 0) {
+    $env:JAVA_HOME = $jdkCandidates | Select-Object -First 1
+} else {
+    $javaCmd = Get-Command java.exe -ErrorAction SilentlyContinue
+    if ($javaCmd) {
+        $env:JAVA_HOME = Split-Path (Split-Path $javaCmd.Source -Parent) -Parent
     }
 }
-if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) { throw 'Install JDK 17 or Android Studio, then rerun.' }
-& "$env:JAVA_HOME\bin\java.exe" -version
+
+if (-not $env:JAVA_HOME -or -not (Test-Path "$env:JAVA_HOME\bin\java.exe")) {
+    throw "Install JDK 17 (for example at $tools\jdk-17) or Android Studio, then rerun."
+}
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-# Locate the Android SDK.
-$sdk = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk") | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $sdk) { throw 'Android SDK not found. Install it through Android Studio SDK Manager, or set ANDROID_HOME to its location.' }
+Write-Host "Using JDK: $env:JAVA_HOME"
+& "$env:JAVA_HOME\bin\java.exe" -version
+
+# Locate Android SDK (F:\SpotShield-tools\android-sdk, ANDROID_HOME, ANDROID_SDK_ROOT, LocalAppData).
+$sdkCandidates = @(
+    "$tools\android-sdk",
+    $env:ANDROID_HOME,
+    $env:ANDROID_SDK_ROOT,
+    "$env:LOCALAPPDATA\Android\Sdk"
+) | Where-Object { $_ -and (Test-Path $_) }
+
+$sdk = $sdkCandidates | Select-Object -First 1
+if (-not $sdk) {
+    throw "Android SDK not found. Install SDK Platform 35 + Build-Tools 35.0.0 at $tools\android-sdk or set ANDROID_HOME."
+}
 $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
 if (-not (Test-Path "$sdk\platforms\android-35\android.jar") -or -not (Test-Path "$sdk\build-tools\35.0.0\aapt2.exe")) {
-    throw 'Install Android SDK Platform 35 and Build-Tools 35.0.0 in Android Studio > SDK Manager, then rerun.'
+    throw "Install Android SDK Platform 35 and Build-Tools 35.0.0 in $sdk, then rerun."
 }
-# Use a fixed Gradle version compatible with the project.
+Write-Host "Using Android SDK: $sdk"
+
+# Locate or bootstrap Gradle 8.9.
 $gradle = "$tools\gradle-8.9\bin\gradle.bat"
 if (-not (Test-Path $gradle)) {
-    New-Item -ItemType Directory -Force -Path $tools | Out-Null
-    $archive = "$tools\gradle-8.9-bin.zip"
-    $url = 'https://services.gradle.org/distributions/gradle-8.9-bin.zip'
-    Write-Host 'Downloading Gradle 8.9 from the official distribution service...'
-    Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
-    $checksum = (Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256").Content
-    if ($checksum -is [byte[]]) { $checksum = [Text.Encoding]::UTF8.GetString($checksum) }
-    $expected = ([string]$checksum).Trim().Split(' ')[0]
-    if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine $expected) { throw 'Gradle checksum verification failed.' }
-    Expand-Archive -LiteralPath $archive -DestinationPath $tools -Force
+    $pathGradle = Get-Command gradle.bat -ErrorAction SilentlyContinue
+    if ($pathGradle) {
+        $gradle = $pathGradle.Source
+    } else {
+        New-Item -ItemType Directory -Force -Path $tools | Out-Null
+        $archive = "$tools\gradle-8.9-bin.zip"
+        $url = 'https://services.gradle.org/distributions/gradle-8.9-bin.zip'
+        Write-Host 'Downloading Gradle 8.9 from the official distribution service...'
+        $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+        $checksum = (Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256").Content
+        if ($checksum -is [byte[]]) { $checksum = [Text.Encoding]::UTF8.GetString($checksum) }
+        $expected = ([string]$checksum).Trim().Split(' ')[0]
+        if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine $expected) {
+            throw 'Gradle checksum verification failed.'
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath $tools -Force
+    }
 }
-$env:GRADLE_USER_HOME = "$tools\cache"
+
+if (Test-Path "$tools\cache") {
+    $env:GRADLE_USER_HOME = "$tools\cache"
+}
+
 Push-Location $project
 try {
-    & $gradle --no-daemon ':app:assembleDebug'
-    if ($LASTEXITCODE -ne 0) { throw "Gradle build failed (exit $LASTEXITCODE). See the output above." }
+    if (-not $SkipBundle) {
+        $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
+        if ($nodeCmd) {
+            Write-Host 'Bundling JavaScript extension runtime and dashboard assets...'
+            & $nodeCmd.Source "$project\scripts\build-bundle.mjs"
+            if ($LASTEXITCODE -ne 0) { throw "Asset bundling failed (exit $LASTEXITCODE)." }
+        } elseif (-not (Test-Path "$project\app\src\main\assets\spotshield-player.js")) {
+            throw 'Node.js is required to generate app/src/main/assets/spotshield-player.js.'
+        }
+    }
+
+    $tasks = if ($SkipTests) {
+        @(':app:assembleDebug')
+    } else {
+        @(':core:test', ':modules:test', ':app:testDebugUnitTest', ':app:lintDebug', ':app:assembleDebug')
+    }
+
+    Write-Host "Running Gradle tasks: $($tasks -join ' ')"
+    & $gradle --no-daemon @tasks
+    if ($LASTEXITCODE -ne 0) {
+        throw "Gradle build failed (exit $LASTEXITCODE)."
+    }
+
+    if (-not $SkipTests) {
+        $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
+        if ($nodeCmd) {
+            Write-Host 'Running JavaScript tests and static security scan...'
+            & $nodeCmd.Source --test "$project\tests\js\core-and-package.test.mjs" "$project\tests\js\playback-and-compat.test.mjs"
+            if ($LASTEXITCODE -ne 0) { throw "JavaScript tests failed (exit $LASTEXITCODE)." }
+            & $nodeCmd.Source "$project\scripts\security-scan.mjs"
+            if ($LASTEXITCODE -ne 0) { throw "Security scan failed (exit $LASTEXITCODE)." }
+        }
+    }
+
     $apk = "$project\app\build\outputs\apk\debug\app-debug.apk"
-    if (-not (Test-Path $apk)) { throw 'Build finished but APK was not found.' }
-    Copy-Item -LiteralPath $apk -Destination 'F:\SpotShield-debug.apk' -Force
-    Write-Host 'BUILD SUCCESSFUL: F:\SpotShield-debug.apk' -ForegroundColor Green
-} finally { Pop-Location }
+    if (-not (Test-Path $apk)) { throw "Build finished but APK was not found at $apk." }
+
+    $releaseDir = "$project\release"
+    New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+    $outApk = "$releaseDir\SpotShield-Web-debug.apk"
+    Copy-Item -LiteralPath $apk -Destination $outApk -Force
+    Write-Host "BUILD SUCCESSFUL: $outApk" -ForegroundColor Green
+} finally {
+    Pop-Location
+}

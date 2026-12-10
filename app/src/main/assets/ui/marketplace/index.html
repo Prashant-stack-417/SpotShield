@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SpotShield Web</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <span class="brand-badge" aria-hidden="true">◈</span>
+        <span class="brand-name">SpotShield Web</span>
+        <span class="brand-ver" id="brand-ver">v3.0.0</span>
+      </div>
+
+      <nav class="nav" id="nav" aria-label="Sections">
+        <div class="nav-label">Playback</div>
+        <button data-view="playback" class="active"><svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1.5 14.5l-3.5-3.5 1.41-1.41L10.5 12.67l5.09-5.09L17 9l-6.5 6.5z"/></svg>Playback &amp; Ads</button>
+        <div class="nav-label">Customize</div>
+        <button data-view="themes"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg>Themes</button>
+        <button data-view="colors"><svg viewBox="0 0 24 24"><path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0zM12 19a5 5 0 0 1-5-5c0-1.3.5-2.6 1.5-3.5L12 7l3.5 3.5A5 5 0 0 1 12 19z"/></svg>Colors</button>
+        <button data-view="extensions"><svg viewBox="0 0 24 24"><path d="M20.5 11H19V7a2 2 0 0 0-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4a2 2 0 0 0-2 2v3.8h1.5a2.7 2.7 0 0 1 0 5.4H2V20a2 2 0 0 0 2 2h3.8v-1.5a2.7 2.7 0 0 1 5.4 0V22H17a2 2 0 0 0 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z"/></svg>Extensions</button>
+        <button data-view="snippets"><svg viewBox="0 0 24 24"><path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6z"/></svg>Snippets</button>
+        <button data-view="css"><svg viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"/></svg>Custom CSS</button>
+        <div class="nav-label">System</div>
+        <button data-view="library"><svg viewBox="0 0 24 24"><path d="M4 4h4v16H4zm6 0h4v16h-4zm6.6.9 3.8 1.4-5.4 14.8-3.8-1.4z" opacity=".9"/></svg>My Library</button>
+        <button data-view="settings"><svg viewBox="0 0 24 24"><path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54a7.4 7.4 0 0 0-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54a7 7 0 0 0 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>Settings</button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <label class="master" id="master-row">
+          <span>
+            <strong>Engine <span id="master-label">on</span></strong>
+            <small id="master-sub">Themes &amp; extensions active</small>
+          </span>
+          <input type="checkbox" id="master" class="switch" checked aria-label="Turn customization engine on or off">
+        </label>
+        <div class="row-gap">
+          <button class="btn ghost small wide" id="back-to-player">Player</button>
+          <button class="btn ghost small wide" id="reload-tabs">Reload</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div id="safe-mode-banner" class="banner warning" hidden>
+        <div><strong>Safe Mode is active</strong><br><small>Custom themes, CSS, and Spicetify extensions are temporarily bypassed.</small></div>
+        <button class="btn ghost small" id="exit-safe-mode">Exit Safe Mode</button>
+      </div>
+
+      <!-- PLAYBACK & ADS -->
+      <section class="view active" data-view="playback">
+        <header class="view-head">
+          <div>
+            <h1>Playback &amp; Ad Protection</h1>
+            <p>Live capabilities reported by Spotify Web Player, real shuffle/repeat controls, queue inspection, and isolated ad muting.</p>
+          </div>
+          <button class="btn ghost small" id="refresh-playback">Refresh Status</button>
+        </header>
+
+        <div class="panel">
+          <header class="panel-head"><h2>Now Playing &amp; Ad Shield</h2><span id="pb-ad-count">0 ads muted</span></header>
+          <div class="panel-body">
+            <div class="now-playing-summary" id="pb-now-playing">Waiting for Spotify Web Player session…</div>
+            <div class="row-gap wrap" style="margin-top:12px">
+              <button class="btn ghost small" id="cmd-prev">Previous</button>
+              <button class="btn primary small" id="cmd-toggle">Play / Pause</button>
+              <button class="btn ghost small" id="cmd-next">Next</button>
+              <button class="btn ghost small" id="cmd-shuffle-off">Shuffle OFF</button>
+              <button class="btn ghost small" id="cmd-shuffle-on">Shuffle ON</button>
+              <button class="btn ghost small" id="cmd-disable-smart">Disable Smart Shuffle</button>
+              <button class="btn ghost small" id="cmd-repeat-cycle">Cycle Repeat</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <header class="panel-head"><h2>Spotify Web Player Capabilities</h2><span>Honest state from PlayerAPI restrictions</span></header>
+          <div id="pb-capabilities" class="list-plain"></div>
+        </div>
+
+        <div class="panel">
+          <header class="panel-head"><h2>Observed Playback Order (Shuffle Audit)</h2><span id="pb-order-pattern">INSUFFICIENT_DATA</span></header>
+          <div class="panel-body">
+            <p class="muted small" style="margin-top:0">Logs consecutive non-ad tracks actually played by Spotify and compares against playlist order when available.</p>
+            <div id="pb-observed-list" class="mono small muted">No tracks observed yet.</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <header class="panel-head"><h2>Live Spotify Queue (Read-Only)</h2><span id="pb-queue-count">0 items</span></header>
+          <div class="panel-body" id="pb-queue-list"></div>
+        </div>
+
+        <div class="settings-group">
+          <h2>Advertisement Handling</h2>
+          <div class="settings">
+            <label class="setting"><div><strong>Automatic Advertisement Muting</strong><small>Detects Spotify audio/video ads and mutes WebView audio automatically, restoring volume when music resumes.</small></div><input type="checkbox" class="switch" data-pb="adMutingEnabled"></label>
+            <label class="setting"><div><strong>System STREAM_MUSIC Fallback</strong><small>Also mute Android media stream during ads if Widevine WebView playback bypasses in-page volume muting.</small></div><input type="checkbox" class="switch" data-pb="systemStreamFallback"></label>
+            <label class="setting"><div><strong>Hide Upgrade &amp; Visual Ad Banners</strong><small>Injects CSS rules to hide home/upgrade ad slots (never fakes skipping server-enforced audio ads).</small></div><input type="checkbox" class="switch" data-pb="hideAdBanners"></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- THEMES -->
+      <section class="view" data-view="themes">
+        <header class="view-head">
+          <div>
+            <h1>Themes</h1>
+            <p>Built-in SpotShield presets, Spicetify Marketplace themes, or import your own <code>color.ini</code>.</p>
+          </div>
+          <div class="row-gap">
+            <button class="btn ghost small" id="import-color-ini">Import color.ini</button>
+            <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><input id="theme-search" placeholder="Search themes" autocomplete="off" aria-label="Search themes"></label>
+          </div>
+        </header>
+        <div id="current-theme"></div>
+        <div class="section-head"><h2>Built-in Presets</h2><span>Works offline on OnePlus 11</span></div>
+        <div class="grid" id="builtin-themes"></div>
+        <div class="section-head"><h2>Official Spicetify Themes</h2><span id="official-count"></span></div>
+        <div class="grid" id="official-themes"></div>
+        <div class="section-head"><h2>Community Themes</h2><span id="community-count"></span></div>
+        <div class="grid" id="community-themes"></div>
+        <div class="more"><button class="btn ghost" id="more-themes">Load more themes</button></div>
+      </section>
+
+      <!-- COLORS -->
+      <section class="view" data-view="colors">
+        <header class="view-head">
+          <div>
+            <h1>Colors</h1>
+            <p>Switch scheme or tune any <code>--spice-*</code> variable live inside Spotify Web Player.</p>
+          </div>
+          <button class="btn ghost small" id="reset-colors">Reset tweaks</button>
+        </header>
+        <div class="colors-layout">
+          <div>
+            <section class="panel">
+              <header class="panel-head"><h2>Scheme</h2><span id="scheme-note"></span></header>
+              <div class="panel-body"><div id="scheme-list" class="scheme-list"></div></div>
+            </section>
+            <section class="panel">
+              <header class="panel-head"><h2>Palette</h2><span>live variables</span></header>
+              <div id="palette" class="palette"></div>
+            </section>
+          </div>
+          <div class="preview-wrap">
+            <div class="mock" id="mock" aria-label="Preview of your colours">
+              <div class="mock-side"><div class="mock-logo"></div><div class="mock-nav on"></div><div class="mock-nav"></div><div class="mock-lib"><div></div><div></div></div></div>
+              <div class="mock-main"><div class="mock-hero"><div class="mock-art"></div><div><div class="mock-h1">Your Playlist</div><div class="mock-sub">SpotShield Web</div><div class="mock-play"></div></div></div><div class="mock-row sel"><span>1</span><b>Active Track</b><s>3:24</s></div><div class="mock-row"><span>2</span><b>Next Track</b><s>4:02</s></div></div>
+              <div class="mock-player"><div class="mock-np"><i></i><div><b>Now playing</b><s>Artist</s></div></div><div class="mock-ctrl"><span></span><em></em><span></span><div class="mock-bar"><div></div></div></div><div class="mock-vol"><div></div></div></div>
+            </div>
+            <div class="caption"><span>Preview</span><span id="colors-saved">Changes save automatically</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- EXTENSIONS -->
+      <section class="view" data-view="extensions">
+        <header class="view-head">
+          <div>
+            <h1>Extensions &amp; Marketplace</h1>
+            <p>Spicetify-compatible JavaScript extensions run isolated with explicit user consent and never receive auth tokens or native APIs.</p>
+          </div>
+          <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><input id="ext-search" placeholder="Search extensions" autocomplete="off" aria-label="Search extensions"></label>
+        </header>
+        <div class="section-head" style="margin-top:4px"><h2>Installed</h2><div class="row-gap"><button class="btn link small" id="update-exts">Check updates</button><button class="btn ghost small" id="add-ext">Add URL or Code</button></div></div>
+        <div id="installed-exts" class="list"></div>
+        <div class="section-head"><h2>Spicetify Marketplace</h2><span id="ext-count"></span></div>
+        <div id="market-exts" class="list"></div>
+        <div class="more"><button class="btn ghost" id="more-exts">Load more extensions</button></div>
+      </section>
+
+      <!-- SNIPPETS -->
+      <section class="view" data-view="snippets">
+        <header class="view-head">
+          <div>
+            <h1>Snippets</h1>
+            <p>Modular CSS snippets stacked cleanly on top of your active theme.</p>
+          </div>
+          <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><input id="snippet-search" placeholder="Search snippets" autocomplete="off" aria-label="Search snippets"></label>
+        </header>
+        <div class="section-head" style="margin-top:4px"><h2>Yours</h2><div class="row-gap"><button class="btn ghost small" id="add-snippet">New snippet</button></div></div>
+        <div id="my-snippets" class="list"></div>
+        <div class="section-head"><h2>Marketplace Snippets</h2><span id="snippet-count"></span></div>
+        <div class="grid compact" id="market-snippets"></div>
+      </section>
+
+      <!-- CUSTOM CSS -->
+      <section class="view" data-view="css">
+        <header class="view-head">
+          <div>
+            <h1>Custom CSS</h1>
+            <p>Applied after themes and snippets. Spicetify readable class names like <code>.main-nowPlayingBar-container</code> are mapped automatically.</p>
+          </div>
+        </header>
+        <div class="editor">
+          <div class="editor-bar"><span class="state live" id="css-status">Saved</span><span class="grow"></span><span class="meta" id="css-meta"></span></div>
+          <div class="editor-body">
+            <pre class="gutter" id="css-gutter" aria-hidden="true">1</pre>
+            <textarea id="custom-css" spellcheck="false" aria-label="Custom CSS" placeholder="/* Custom CSS */&#10;.main-nowPlayingBar-container { border-top: 1px solid var(--spice-button); }"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- MY LIBRARY -->
+      <section class="view" data-view="library">
+        <header class="view-head">
+          <div>
+            <h1>My Library</h1>
+            <p>Create, customize, and export your own themes, extensions, and snippets.</p>
+          </div>
+          <div class="row-gap wrap">
+            <button class="btn primary small" id="new-theme">New theme</button>
+            <button class="btn ghost small" id="new-extension">New extension</button>
+            <button class="btn ghost small" id="new-snippet">New snippet</button>
+            <button class="btn link small" id="import-package">Import</button>
+            <input type="file" id="import-package-file" accept=".json,application/json" hidden>
+          </div>
+        </header>
+        <div id="creator-card"></div>
+        <div class="lib-filters" id="lib-filters" role="tablist" aria-label="Filter"></div>
+        <div id="lib-list" class="list"></div>
+      </section>
+      <section class="view" data-view="creator"><div id="creator-root"></div></section>
+
+      <!-- SETTINGS & DIAGNOSTICS -->
+      <section class="view" data-view="settings">
+        <header class="view-head"><div><h1>Settings &amp; Diagnostics</h1><p>Compatibility, OnePlus 11 background playback, security Safe Mode, and diagnostics.</p></div></header>
+
+        <div class="settings-group">
+          <h2>Compatibility &amp; Layout</h2>
+          <div class="settings">
+            <label class="setting"><div><strong>Recolour Spotify Styles</strong><small>Rewrite Spotify CSS colors into <code>--spice-*</code> theme variables.</small></div><input type="checkbox" class="switch" data-opt="recolorSpotify"></label>
+            <label class="setting"><div><strong>Spicetify Class Compatibility</strong><small>Map readable Spicetify classes onto Spotify's hashed CSS modules.</small></div><input type="checkbox" class="switch" data-opt="classCompat"></label>
+            <label class="setting"><div><strong>Spicetify Extension API</strong><small>Provide isolated <code>window.Spicetify</code> APIs for extensions.</small></div><input type="checkbox" class="switch" data-opt="shim"></label>
+            <label class="setting"><div><strong>Topbar Shield Button</strong><small>Show the SpotShield menu button inside Spotify's top navigation bar.</small></div><input type="checkbox" class="switch" data-opt="topbarButton"></label>
+            <label class="setting"><div><strong>Mobile-Responsive WebView Layout</strong><small>Adapt Spotify Web Player spacing for narrow portrait phone screens (OnePlus 11).</small></div><input type="checkbox" class="switch" data-pb="mobileResponsiveLayout"></label>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h2>Background Playback &amp; Audio (OnePlus 11 / OxygenOS)</h2>
+          <div class="settings">
+            <label class="setting"><div><strong>Background Media Foreground Service</strong><small>Keep WebView audio playing with screen off and expose lock-screen + Bluetooth media controls.</small></div><input type="checkbox" class="switch" data-pb="backgroundPlayback"></label>
+            <label class="setting"><div><strong>Pause When Audio Output Disconnects</strong><small>Automatically pause playback when Bluetooth earbuds or wired headphones unplug (<code>AUDIO_BECOMING_NOISY</code>).</small></div><input type="checkbox" class="switch" data-pb="pauseOnNoisyAudio"></label>
+            <label class="setting"><div><strong>Resume on Headphone Reconnect</strong><small>Resume playback automatically if headphones reconnect after an unplug pause.</small></div><input type="checkbox" class="switch" data-pb="resumeOnHeadphones"></label>
+            <div class="setting"><div><strong>OxygenOS Battery Optimization</strong><small>Set SpotShield Web battery usage to Unrestricted / Allow background activity on OnePlus 11.</small></div><button class="btn ghost small" id="open-battery-settings">App Info</button></div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h2>Safety &amp; Marketplace</h2>
+          <div class="settings">
+            <label class="setting"><div><strong>Safe Mode (Recovery)</strong><small>Boot Spotify Web Player with all custom themes, CSS, and extensions disabled.</small></div><input type="checkbox" class="switch" id="safe-mode-switch"></label>
+            <div class="setting"><div><strong>GitHub Token (Optional)</strong><small>Raises GitHub Marketplace rate limits; stored locally and never exposed to extensions or the Spotify WebView.</small></div><input id="gh-token" class="input mono" type="password" placeholder="ghp_…" autocomplete="off" aria-label="GitHub token"></div>
+            <div class="setting"><div><strong>Refresh Class Map &amp; Caches</strong><small>Re-fetch Spicetify's latest <code>css-map.json</code> and clear marketplace cache.</small></div><button class="btn ghost small" id="clear-cache">Refresh</button></div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h2>Compatibility Diagnostics</h2>
+          <div class="panel">
+            <div class="panel-body">
+              <pre id="diagnostics-box" class="mono small" style="white-space:pre-wrap;margin:0 0 12px"></pre>
+              <div class="row-gap wrap">
+                <button class="btn ghost small" id="refresh-diagnostics">Refresh Diagnostics</button>
+                <button class="btn ghost small" id="copy-diagnostics">Copy Diagnostics</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h2>Backup &amp; Reset</h2>
+          <div class="settings">
+            <div class="setting"><div><strong>Backup Configuration</strong><small>Export or import themes, snippets, extensions, and settings (tokens excluded).</small></div><div class="row-gap"><button class="btn ghost small" id="export">Export</button><button class="btn ghost small" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden></div></div>
+            <div class="setting danger"><div><strong>Reset to Defaults</strong><small>Restore SpotShield Web defaults (preserves your Spotify browser login session).</small></div><button class="btn danger small" id="reset-all">Reset Defaults</button></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="drawer" class="drawer" hidden>
+    <div class="drawer-box" role="dialog" aria-modal="true">
+      <button class="icon-btn drawer-close" id="drawer-close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+      <div id="drawer-content"></div>
+    </div>
+  </div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="../android-shim.js"></script>
+  <script src="../themes/core-colors.js"></script>
+  <script src="package.js"></script>
+  <script src="dashboard.js"></script>
+  <script src="creator.js"></script>
+</body>
+</html>

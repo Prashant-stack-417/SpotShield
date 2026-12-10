@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "SpotShield"
-include(":app")
+include(":app", ":core", ":modules")

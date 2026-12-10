@@ -1,0 +1,29 @@
+/*
+ * SpotShield Web — Mobile-Responsive WebView Adaptation & Optional Banner Hiding
+ * Keeps open.spotify.com usable on narrow portrait phone screens (e.g., OnePlus 11)
+ * while preserving the desktop player capabilities and original Spotify interface.
+ */
+@media (max-width: 900px) {
+  html, body {
+    overflow-x: hidden !important;
+  }
+
+  .Root__top-container {
+    --panel-gap: 6px !important;
+    padding: 6px !important;
+  }
+
+  [data-testid="global-nav-bar"] {
+    padding-inline: 8px !important;
+    gap: 6px !important;
+  }
+
+  [data-testid="now-playing-bar"] {
+    min-height: 72px !important;
+    padding-inline: 8px !important;
+  }
+
+  [data-testid="volume-bar"] {
+    max-width: 92px !important;
+  }
+}
