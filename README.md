@@ -1,72 +1,70 @@
-# SpotShield 1.0.0
+# SpotShield 2.0.0
 
-A standalone Kotlin Android companion for the official Spotify app, designed for Android 9+ (API 28+) including OnePlus 11. This is an ad **muter**, not a modified Spotify APK. Advertisements still play for their normal duration. It does not intercept traffic, skip ads, remove banners, or unlock Premium. Spotify's terms may prohibit ad avoidance; use at your own discretion.
+A standalone Kotlin Android companion for the official Spotify app (`com.spotify.music`), designed for Android 9+ (API 28+) including OnePlus 11 without root. SpotShield mutes Spotify audio advertisements automatically, inspects real `MediaSession` playback capabilities without faking restricted Premium controls, tracks observed playback order, and supports custom UI themes (including Spicetify `color.ini` palette import).
+
+SpotShield is an **ad muter and session companion**, not a modified Spotify APK. Advertisements still play for their normal duration; it does not intercept network traffic, force-stop Spotify, skip ads, remove in-app Spotify banners, or bypass Spotify Free shuffle/repeat/queue restrictions.
+
+## What's new in v2.0
+
+- **Modular Kotlin architecture** (MIT-licensed, clean-room implementation):
+  - `AdDetector.kt`: Conservative ad classification (explicit ad flags, `spotify:ad:` / `spotify:advertisement:` URIs, localized labels, and multi-ad break labels like `Advertisement · 1 of 2`).
+  - `PlaybackCapabilities.kt` & `ShuffleOrderVerifier`: Evaluates actual `PlaybackState` actions, `CustomAction`s, and `MediaSession` queue availability, and records observed track order rather than faking toggle UI states.
+  - `MediaBridge.kt`: Isolates `MediaSessionManager` and `MediaController.TransportControls` dispatch, blocking skip/mode requests during ads.
+  - `VolumeGuardLogic.kt` & `State.kt`: Testable volume save/mute/restore state machine plus preference persistence.
+  - `ThemeCatalog.kt`: Built-in themes (`SpotShield Green`, `AMOLED Obsidian`, `Nord Frost`, `Melo Monochrome`, `Midnight Violet`) plus Spicetify `color.ini` palette import for SpotShield's UI.
+- **Compatibility analysis:** See [COMPATIBILITY_REPORT.md](COMPATIBILITY_REPORT.md) for the reference repository audit (`rxri/spicetify-extensions`, `spicetify/morphe-patches`, `coldMEW/Hush`, `aarush-io/melo`) and Spotify Free restriction findings.
 
 ## Build an APK using GitHub Actions (no Android Studio required)
 
-1. Extract the ZIP. Create a new GitHub repository named `SpotShield` (private is fine).
-2. From the extracted `SpotShield` directory, run the following in PowerShell or a terminal with Git installed. Replace `YOUR_USERNAME` with your GitHub username. The repository should be empty, or you will need to reconcile its existing commits.
-
-```sh
-git init
-git add .
-git commit -m "Initial SpotShield app"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/SpotShield.git
-git push -u origin main
-```
-
-3. In GitHub, open Actions → Build SpotShield APK. The push starts a build, or select Run workflow. If disabled, enable Actions in the repository settings.
-4. After a successful run, download the `SpotShield-APK` artifact and extract `app-debug.apk`. GitHub may require login. This is a debug-signed build; rebuilding on a different runner may change the signing key, so later updates may require uninstalling the earlier build.
+1. Push commits to `main` (or trigger **Actions → Build SpotShield APK → Run workflow** on GitHub).
+2. Both workflows run automatically:
+   - **SpotShield CI** (`.github/workflows/ci.yml`): compiles and runs `tests/AdDetectorTest.kt` via `kotlinc`, plus `gradle --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest`.
+   - **Build SpotShield APK** (`.github/workflows/build.yml`): builds `app/build/outputs/apk/debug/app-debug.apk` and uploads it as the `SpotShield-APK` artifact.
+3. Open the completed **Build SpotShield APK** run on GitHub, download **SpotShield-APK** at the bottom of the page, and extract `app-debug.apk`.
 
 ## Local build on Windows
 
-Install Android Studio, Android SDK Platform 35, Android SDK Build Tools 35.0.0, and use JDK 17. Open the extracted SpotShield folder as a project. The project deliberately does not ship a Gradle wrapper JAR or distribution; configure Android Studio to use Gradle 8.9, or install Gradle 8.9 separately and place its `bin` folder on PATH. Set `ANDROID_HOME` to your Android SDK folder (usually `%LOCALAPPDATA%\Android\Sdk`) or create `local.properties` using the SDK location. From the project root:
+Install JDK 17, Android SDK Platform 35, Android SDK Build-Tools 35.0.0, and Gradle 8.9 (or run `.\Build-SpotShield.ps1` once JDK 17 and Android SDK 35 are installed). From the project root:
 
 ```powershell
-gradle :app:assembleDebug
+gradle --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
 ```
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
-You can optionally generate a wrapper using `gradle wrapper --gradle-version 8.9` and thereafter run `./gradlew assembleDebug` (Windows: `.\gradlew.bat assembleDebug`). No paid libraries or API keys needed.
+## Install and set up on OnePlus 11 (OxygenOS)
 
-## Install and set up on OnePlus 11
-
-1. Transfer the APK to the phone. Open it with Files and allow installation from that source if prompted. Only install builds you trust.
-2. Open SpotShield and tap Grant notification access. Enable SpotShield in the system list. On some Android versions, sideloaded apps require Settings → Apps → SpotShield → three-dot menu → Allow restricted settings before notification access can be enabled. Menu names differ with OxygenOS versions.
-3. If the listener is interrupted, check Settings → Apps → SpotShield → Battery usage / App battery management and permit background activity or unrestricted battery usage where available.
-4. Return to SpotShield and tap Start protection. Open the official Spotify app and play music. Keep Spotify media notifications enabled.
-5. Stop & restore volume disables monitoring and attempts to restore the previous media volume. If the app is force-stopped or killed while muted, use your device volume buttons or reopen SpotShield and tap Stop & restore volume.
+1. Transfer `app-debug.apk` to your phone and open it to install.
+   - **If Google Play Protect blocks installation** (*"App blocked to protect your device"* due to `BIND_NOTIFICATION_LISTENER_SERVICE`):
+     - **Option A (Recommended):** Install via USB debugging from a PC using `adb install app-debug.apk`.
+     - **Option B (On-phone):** Open **Google Play Store → Profile icon → Play Protect → Settings (gear icon)**, temporarily turn off **Scan apps with Play Protect**, install `app-debug.apk`, and **immediately turn Scan apps with Play Protect back on**.
+2. Open SpotShield and tap **Grant notification access**, then attempt to toggle **Allow notification access** on.
+3. If OxygenOS displays **"App was denied access"** (Restricted settings):
+   - Tap **Close**.
+   - Open **Settings → Apps → App management → SpotShield**.
+   - Tap **⋮** (top-right corner) → **Allow restricted settings**, and confirm with your fingerprint or PIN.
+   - Return to SpotShield → **Grant notification access** and turn **Allow notification access** on.
+4. Check **Settings → Apps → App management → SpotShield → Battery usage** and permit background activity so OxygenOS keeps the listener alive.
+5. Return to SpotShield, tap **Start protection**, and open the official Spotify app.
+6. **Stop & restore volume** disables monitoring and restores the previous media volume. If the app is force-stopped while muted, use your phone's volume buttons or reopen SpotShield and tap **Stop & restore volume**.
 
 ## Behavior and limitations
 
-- Uses Android's system-bound NotificationListenerService and MediaSessionManager, with callbacks and a one-second fallback poll while enabled. No persistent foreground-service notification is used. OxygenOS or Android may disconnect the listener; this has not been tested on a physical phone.
-- Only Spotify (`com.spotify.music`) metadata and its active media notification are inspected. Explicit ad flags, Spotify ad IDs, or exact localized advertisement labels can trigger muting. Known track/episode IDs prevent ambiguous label matches unless an explicit ad flag exists. Unknown metadata is left untouched.
-- Media volume is a device-wide stream, not Spotify-only. Muting is skipped if another active media session is playing or Spotify is casting; other audio not represented by media sessions may still be affected. Audio route changes are handled on a best-effort basis. Calls and alarm streams are not intentionally modified.
-- Saved volume is restored when normal playback resumes, playback pauses/stops, the listener disconnects, or the user stops protection. A three-minute watchdog attempts to restore volume for a stuck ad. Manual nonzero volume changes are respected. Force-stops, OS process termination, changed audio routes or volume policies can still prevent or alter restoration.
-- Ad episode count is local and can count the same ad twice if playback pauses or sessions change. It is not a count of skipped advertisements.
-- No internet permission, VPN, DNS filter, root, account login, analytics or third-party dependencies at runtime. Android notification access is broad, so grant it only if you trust the code.
-- Detection is not guaranteed: Spotify may change metadata or not identify an ad. Spotify is not affiliated with this project.
+- Uses Android's `NotificationListenerService`, `MediaSessionManager`, and `AudioManager` (`MODIFY_AUDIO_SETTINGS`). Zero internet permission, no root, no VPN/DNS filtering, no Spotify APK modification, and no account credentials or tokens stored.
+- **Spotify Free limitations:** Spotify enforces free-tier shuffle, repeat, ad-skipping, and queue modification restrictions inside `com.spotify.music` and its backend APIs. SpotShield reports those capabilities honestly as `Premium restricted / not exposed` when unavailable and audits actual playback order via the **Observed order** display.
+- Media volume is device-wide (`STREAM_MUSIC`), not per-app. Muting pauses automatically if another active media app is playing, Spotify is casting, audio output devices change, or a 3-minute safety watchdog expires.
 
 ## Testing
 
-The standalone detector can be tested using Kotlin CLI and Java, without Android SDK:
+Standalone pure-Kotlin detector check (requires `kotlinc` and Java):
 
 ```sh
 kotlinc app/src/main/java/com/spotshield/app/AdDetector.kt tests/AdDetectorTest.kt -include-runtime -d detector-tests.jar
 java -jar detector-tests.jar
 ```
 
-Before relying on the app, test on a phone: normal tracks, ads, pausing mid-ad, stopping protection, changing volume manually, playing another media app, headphones/Bluetooth, screen lock, notification permission revocation, and force-stop/reopen. Use a low listening volume initially.
+Full JVM unit & integration tests (requires JDK 17 + Android SDK):
 
-Build and validation status: the detector tests were executed in the authoring environment. The full Android build and device tests could not be run there because Android SDK/Gradle and network access were unavailable. The GitHub workflow is provided but has not been executed.
-
-## Sources for platform behavior
-
-- https://developer.android.com/reference/android/media/session/MediaSessionManager
-- https://developer.android.com/reference/android/service/notification/NotificationListenerService
-- https://developer.android.com/reference/android/media/AudioManager
-- https://developer.android.com/build/releases/agp-8-7-0-release-notes
-
-Source is independent, using Android platform APIs. No Spotify code is bundled.
+```sh
+gradle --no-daemon :app:testDebugUnitTest
+```
