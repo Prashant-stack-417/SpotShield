@@ -1,0 +1,59 @@
+name: SpotShield CI
+
+on:
+  pull_request:
+    branches: [main, Development]
+  push:
+    branches: [main, Development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  detector-tests:
+    name: SpotShield Detector Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Kotlin compiler
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip \
+            --output "$RUNNER_TEMP/kotlin.zip"
+          unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP/spotshield-kotlin"
+          echo "$RUNNER_TEMP/spotshield-kotlin/kotlinc/bin" >> "$GITHUB_PATH"
+      - name: Run detector tests
+        run: |
+          kotlinc app/src/main/java/com/spotshield/app/AdDetector.kt tests/AdDetectorTest.kt -include-runtime -d "$RUNNER_TEMP/detector-tests.jar"
+          java -jar "$RUNNER_TEMP/detector-tests.jar"
+
+  android-validation:
+    name: SpotShield Android Build and Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-read-only: true
+      - name: Build APK, run lint and Android unit tests
+        run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:testDebugUnitTest
