@@ -23,8 +23,11 @@ html.spotshield-mobile,
 html.spotshield-mobile body,
 html.spotshield-mobile #main,
 html.spotshield-mobile .Root,
+html.spotshield-mobile [data-testid="root"],
+html.spotshield-mobile [data-testid="root"] > div:has(> #main-view),
 html.spotshield-mobile .Root__top-container,
-html.spotshield-mobile .Root__main-view {
+html.spotshield-mobile .Root__main-view,
+html.spotshield-mobile #main-view {
   width: 100% !important;
   min-width: 0 !important;
   max-width: 100% !important;
@@ -32,27 +35,74 @@ html.spotshield-mobile .Root__main-view {
   box-sizing: border-box !important;
 }
 
-html.spotshield-mobile .Root__top-container {
+html.spotshield-mobile .Root__top-container,
+html.spotshield-mobile [data-testid="root"] > div:has(> #main-view) {
   display: flex !important;
   flex-direction: column !important;
   height: 100dvh !important;
   overflow: hidden !important;
   grid-template-columns: none !important;
   grid-template-rows: none !important;
+  grid-template-areas: none !important;
   gap: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+/* Collapse empty grid spacers and floating portal hosts inside root flex column */
+html.spotshield-mobile [data-testid="root"] > div:has(> #main-view) > div:empty,
+html.spotshield-mobile [data-testid="LayoutResizer__resize-bar"] {
+  display: none !important;
+}
+
+html.spotshield-mobile [data-testid="root"] > div:has(> #main-view) > div:has(> .VTO__modal-slot),
+html.spotshield-mobile [data-testid="root"] > div:has(> #main-view) > div:has(> #floating-ui-popover-layer),
+html.spotshield-mobile [data-testid="root"] > div:has(> #main-view) > div:has(> [data-testid="now-playing-bar"]) {
+  position: fixed !important;
+  inset: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  flex: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  overflow: visible !important;
+}
+
+html.spotshield-mobile #floating-ui-popover-layer > *,
+html.spotshield-mobile .VTO__modal-slot > *,
+html.spotshield-mobile [data-testid="now-playing-bar"] {
+  pointer-events: auto !important;
+}
+
+/* Ensure visually hidden skip-links and landmark headings never bleed over UI */
+html.spotshield-mobile [class*="visually-hidden"],
+html.spotshield-mobile [class*="VisuallyHidden"],
+html.spotshield-mobile [data-testid="global-nav-bar"] > a[class*="skip-link"],
+html.spotshield-mobile #Desktop_LeftSidebar_Id nav > div:first-child h1 {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  margin: 0 !important;
   padding: 0 !important;
 }
 
 /* Global top navigation bar */
+html.spotshield-mobile #global-nav-bar,
 html.spotshield-mobile [data-testid="global-nav-bar"] {
   flex: none !important;
   display: flex !important;
   align-items: center !important;
+  justify-content: space-between !important;
   gap: 6px !important;
-  min-height: 48px !important;
+  min-height: 52px !important;
   width: 100% !important;
   max-width: 100% !important;
-  padding: 4px 58px 4px 8px !important;
+  padding: 4px 8px !important;
   margin: 0 !important;
   overflow: hidden !important;
   box-sizing: border-box !important;
@@ -62,8 +112,16 @@ html.spotshield-mobile [data-testid="global-nav-bar"] > * {
   min-width: 0 !important;
 }
 
+html.spotshield-mobile [data-testid="global-nav-bar"] > div:nth-child(2) {
+  width: 40px !important;
+  height: 48px !important;
+  flex: none !important;
+}
+
 html.spotshield-mobile [data-testid="global-nav-bar"] a[href*="/download"],
 html.spotshield-mobile [data-testid="global-nav-bar"] button[data-testid="upgrade-button"],
+html.spotshield-mobile [data-testid="global-nav-bar"] [data-testid="whats-new-feed-button"],
+html.spotshield-mobile [data-testid="global-nav-bar"] [data-testid="friend-activity-button"],
 html.spotshield-mobile [data-testid="mobile-banner"],
 html.spotshield-mobile button[data-testid*="open-app"] {
   display: none !important;
@@ -84,32 +142,41 @@ html.spotshield-mobile [data-testid="global-nav-bar"] form[role="search"] {
   flex: 1 1 0% !important;
 }
 
+html.spotshield-mobile #spectra-topbar {
+  margin-inline: 2px !important;
+  flex: none !important;
+}
+
 html.spotshield-mobile #spectra-topbar .spectra-btn {
-  width: 48px !important;
-  min-width: 48px !important;
-  height: 48px !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  height: 44px !important;
 }
 
 /* Hide desktop right sidebar on narrow/phone layouts (Queue & Now Playing open in sheets) */
-html.spotshield-mobile .Root__right-sidebar {
+html.spotshield-mobile .Root__right-sidebar,
+html.spotshield-mobile [data-testid="root"] > div > div:has(> .LayoutResizer__inline-start),
+html.spotshield-mobile [data-testid="root"] > div > div:has([data-testid="lyrics-npv-section"]) {
   display: none !important;
 }
 
 /* Move Desktop Library Sidebar into Library Tab cleanly */
-html.spotshield-mobile .Root__left-sidebar {
+html.spotshield-mobile .Root__left-sidebar,
+html.spotshield-mobile #Desktop_LeftSidebar_Id {
   display: none !important;
 }
 
-html.spotshield-mobile.spotshield-tab-library .Root__left-sidebar {
+html.spotshield-mobile.spotshield-tab-library .Root__left-sidebar,
+html.spotshield-mobile.spotshield-tab-library #Desktop_LeftSidebar_Id {
   display: flex !important;
   flex-direction: column !important;
   position: fixed !important;
-  top: var(--ss-topbar-h) !important;
+  top: var(--ss-topbar-h, 52px) !important;
   left: 0 !important;
   right: 0 !important;
   bottom: calc(var(--ss-nav-h) + var(--ss-mini-h) + 6px + env(safe-area-inset-bottom, 0px)) !important;
   width: 100% !important;
-  min-width: 0 !important;
+  min-width: 100% !important;
   max-width: 100% !important;
   height: auto !important;
   z-index: 95 !important;
@@ -118,20 +185,32 @@ html.spotshield-mobile.spotshield-tab-library .Root__left-sidebar {
   overflow-x: hidden !important;
   padding: 8px 10px 24px !important;
   box-sizing: border-box !important;
-  --left-sidebar-width: 100%;
+  --left-sidebar-width: 100% !important;
+}
+
+html.spotshield-mobile.spotshield-tab-library #Desktop_LeftSidebar_Id > nav,
+html.spotshield-mobile.spotshield-tab-library #Desktop_LeftSidebar_Id > nav > div {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
 }
 
 html.spotshield-mobile.spotshield-tab-library .Root__left-sidebar [role="row"],
 html.spotshield-mobile.spotshield-tab-library .Root__left-sidebar [role="listitem"],
 html.spotshield-mobile.spotshield-tab-library .Root__left-sidebar a,
-html.spotshield-mobile.spotshield-tab-library .Root__left-sidebar button {
+html.spotshield-mobile.spotshield-tab-library .Root__left-sidebar button,
+html.spotshield-mobile.spotshield-tab-library #Desktop_LeftSidebar_Id [role="row"],
+html.spotshield-mobile.spotshield-tab-library #Desktop_LeftSidebar_Id [role="listitem"],
+html.spotshield-mobile.spotshield-tab-library #Desktop_LeftSidebar_Id a,
+html.spotshield-mobile.spotshield-tab-library #Desktop_LeftSidebar_Id button {
   min-height: 48px !important;
   max-width: 100% !important;
   box-sizing: border-box !important;
 }
 
 /* Main scroll container + reserved space so last row scrolls cleanly above mini-player */
-html.spotshield-mobile .Root__main-view {
+html.spotshield-mobile .Root__main-view,
+html.spotshield-mobile #main-view {
   flex: 1 1 0% !important;
   min-height: 0 !important;
   width: 100% !important;
@@ -142,7 +221,15 @@ html.spotshield-mobile .Root__main-view {
   scroll-padding-bottom: calc(var(--ss-bottom-reserve) + env(safe-area-inset-bottom, 0px)) !important;
 }
 
+html.spotshield-mobile #main-view [data-overlayscrollbars-viewport],
+html.spotshield-mobile #main-view .os-viewport {
+  padding-bottom: calc(var(--ss-bottom-reserve) + env(safe-area-inset-bottom, 0px)) !important;
+  scroll-padding-bottom: calc(var(--ss-bottom-reserve) + env(safe-area-inset-bottom, 0px)) !important;
+  overflow-x: hidden !important;
+}
+
 html.spotshield-mobile .Root__main-view > *,
+html.spotshield-mobile #main-view > *,
 html.spotshield-mobile main,
 html.spotshield-mobile [data-testid="component-shelf"],
 html.spotshield-mobile [data-testid="playlist-tracklist"] {
@@ -152,7 +239,7 @@ html.spotshield-mobile [data-testid="playlist-tracklist"] {
 }
 
 html.spotshield-mobile main {
-  padding-bottom: 16px !important;
+  padding-bottom: calc(var(--ss-bottom-reserve) + env(safe-area-inset-bottom, 0px)) !important;
 }
 
 /* Home shelves constrain horizontal cards inside shelf container cleanly */
@@ -277,11 +364,11 @@ html.spotshield-mobile [data-testid="now-playing-bar"] {
   min-width: 0 !important;
   z-index: 115 !important;
   border-radius: 12px !important;
-  padding: 4px 8px !important;
+  padding: 4px 10px !important;
   margin: 0 !important;
-  background: rgba(26, 28, 32, 0.96) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
+  background: #1b1d23 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
   display: flex !important;
   align-items: center !important;
   gap: 8px !important;
@@ -292,13 +379,18 @@ html.spotshield-mobile [data-testid="now-playing-bar"] {
 html.spotshield-mobile [data-testid="now-playing-bar"] > div {
   display: flex !important;
   align-items: center !important;
+  justify-content: space-between !important;
   gap: 8px !important;
   width: 100% !important;
   min-width: 0 !important;
   height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
-html.spotshield-mobile [data-testid="now-playing-widget"] {
+html.spotshield-mobile [data-testid="now-playing-bar"] > div > div:first-child,
+html.spotshield-mobile [data-testid="now-playing-widget"],
+html.spotshield-mobile [data-testid="now-playing-widget-v2"] {
   flex: 1 1 0% !important;
   min-width: 0 !important;
   width: auto !important;
@@ -309,23 +401,38 @@ html.spotshield-mobile [data-testid="now-playing-widget"] {
   overflow: hidden !important;
 }
 
-html.spotshield-mobile [data-testid="now-playing-widget"] img {
-  width: 44px !important;
-  height: 44px !important;
+html.spotshield-mobile [data-testid="now-playing-widget"] img,
+html.spotshield-mobile [data-testid="now-playing-widget-v2"] img,
+html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="cover-art-container"] {
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px !important;
+  min-height: 42px !important;
   border-radius: 6px !important;
   flex: none !important;
 }
 
 html.spotshield-mobile [data-testid="now-playing-widget"] a,
-html.spotshield-mobile [data-testid="now-playing-widget"] div {
+html.spotshield-mobile [data-testid="now-playing-widget"] div,
+html.spotshield-mobile [data-testid="now-playing-widget-v2"] a,
+html.spotshield-mobile [data-testid="now-playing-widget-v2"] div {
   min-width: 0 !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   white-space: nowrap !important;
 }
 
+html.spotshield-mobile [data-testid="now-playing-widget-v2"] > div:nth-child(3),
+html.spotshield-mobile [data-testid="now-playing-widget-v2"] [data-testid="add-button"] {
+  display: none !important;
+}
+
 html.spotshield-mobile [data-testid="now-playing-bar"] .playback-bar,
 html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="playback-progressbar"],
+html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="playback-position"],
+html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="playback-duration"],
+html.spotshield-mobile [data-testid="now-playing-bar"] div:has(> [data-testid="playback-progressbar"]),
+html.spotshield-mobile [data-testid="now-playing-bar"] div:has(> [data-testid="playback-position"]),
 html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="volume-bar"],
 html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="pip-toggle-button"],
 html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="fullscreen-mode-button"],
@@ -334,8 +441,24 @@ html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="control-but
 html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="control-button-skip-forward"],
 html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="control-button-repeat"],
 html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="control-button-queue"],
-html.spotshield-mobile [data-testid="now-playing-bar"] .main-nowPlayingBar-right {
+html.spotshield-mobile [data-testid="now-playing-bar"] .main-nowPlayingBar-right,
+html.spotshield-mobile [data-testid="now-playing-bar"] > div > div:has([data-testid="volume-bar"]),
+html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="general-controls"] > *:not([data-testid="control-button-playpause"]):not(:has([data-testid="control-button-playpause"])) {
   display: none !important;
+}
+
+html.spotshield-mobile [data-testid="now-playing-bar"] div:has(> [data-testid="player-controls"]),
+html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="player-controls"],
+html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="general-controls"] {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  flex: none !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="control-button-playpause"] {
@@ -347,6 +470,7 @@ html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="control-but
   width: 48px !important;
   height: 48px !important;
   flex: none !important;
+  margin: 0 !important;
 }
 
 /* Bottom Navigation Bar */

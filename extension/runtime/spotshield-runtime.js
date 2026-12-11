@@ -435,7 +435,7 @@
       const w = window.innerWidth || 0;
       if (t.clientX < 24 || (w > 0 && t.clientX > w - 24)) { tracking = false; return; }
       const target = e.target && e.target.closest ? e.target : null;
-      if (target && target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="slider"], #spectra-modal, #spotshield-liked-sheet, [aria-roledescription="carousel"], [data-testid*="carousel"]')) {
+      if (target && target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="slider"], #spectra-modal, #spotshield-liked-sheet, #spotshield-queue-sheet, #spotshield-track-menu, [aria-roledescription="carousel"], [data-testid*="carousel"]')) {
         tracking = false;
         return;
       }

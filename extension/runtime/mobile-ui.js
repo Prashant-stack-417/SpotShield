@@ -83,17 +83,22 @@
       const repeatCtxDenied = arr("disallowTogglingRepeatContextReasons", "disallow_toggling_repeat_context_reasons");
       const repeatTrkDenied = arr("disallowTogglingRepeatTrackReasons", "disallow_toggling_repeat_track_reasons");
       const nextDenied = arr("disallowSkippingNextReasons", "disallow_skipping_next_reasons");
-      const prevDenied = arr("disallowSkippingPrevReasons", "disallow_skipping_prev_reasons");
+      const prevDenied = arr("disallowSkippingPrevReasons", "disallow_skipping_prev_reasons", "disallowSkippingPreviousReasons", "disallow_skipping_previous_reasons");
       const seekDenied = arr("disallowSeekingReasons", "disallow_seeking_reasons");
       const qViewDenied = arr("disallowViewingQueueReasons", "disallow_viewing_queue_reasons");
       const qInsertDenied = arr("disallowInsertingIntoNextTracksReasons", "disallow_inserting_into_next_tracks_reasons");
+      const qAddDenied = arr("disallowAddToQueueReasons", "disallow_add_to_queue_reasons");
+      const qSetDenied = arr("disallowSetQueueReasons", "disallow_set_queue_reasons");
 
       const item = s.item || {};
       const md = item.metadata || {};
-      const art = md.image_xlarge_url || md.image_large_url || md.image_url || item.album?.images?.[0]?.url || "";
-      const artist = md.artist_name || (Array.isArray(item.artists) ? item.artists.map((a) => a && a.name).filter(Boolean).join(", ") : "");
+      const domTitle = document.querySelector('[data-testid="now-playing-widget-v2"] [data-testid="context-item-link"], [data-testid="now-playing-widget"] [data-testid="context-item-info-title"]')?.textContent?.trim() || "";
+      const domArtist = document.querySelector('[data-testid="now-playing-widget-v2"] [data-testid="now-playing-widget-v2-byline"], [data-testid="now-playing-widget"] [data-testid="context-item-info-subtitles"]')?.textContent?.trim() || "";
+      const domArt = document.querySelector('[data-testid="now-playing-widget-v2"] [data-testid="cover-art-image"], [data-testid="now-playing-widget"] img')?.getAttribute("src") || "";
+      const art = md.image_xlarge_url || md.image_large_url || md.image_url || item.album?.images?.[0]?.url || domArt || "";
+      const artist = md.artist_name || (Array.isArray(item.artists) ? item.artists.map((a) => a && a.name).filter(Boolean).join(", ") : "") || domArtist;
       return {
-        title: md.title || item.name || "Not Playing",
+        title: md.title || item.name || domTitle || "Not Playing",
         artist: artist || "Spotify",
         art,
         uri: item.uri || "",
@@ -102,17 +107,18 @@
         repeat: typeof s.repeat === "number" ? s.repeat : (s.options?.repeating_track ? 2 : s.options?.repeating_context ? 1 : 0),
         progressMs: P && typeof P.getProgress === "function" ? (Number(P.getProgress()) || 0) : (Number(s.positionAsOfTimestamp) || 0),
         durationMs: Number(s.duration || item.duration?.milliseconds) || 0,
-        canShuffle: shuffleDenied.length === 0,
+        canShuffle: typeof r.canToggleShuffle === "boolean" ? (r.canToggleShuffle && shuffleDenied.length === 0) : shuffleDenied.length === 0,
         shuffleReason: shuffleDenied.join(", "),
-        canRepeat: repeatCtxDenied.length === 0 || repeatTrkDenied.length === 0,
-        canRepeatTrack: repeatTrkDenied.length === 0,
+        canRepeat: (typeof r.canToggleRepeatContext === "boolean" ? r.canToggleRepeatContext : repeatCtxDenied.length === 0) || (typeof r.canToggleRepeatTrack === "boolean" ? r.canToggleRepeatTrack : repeatTrkDenied.length === 0),
+        canRepeatTrack: typeof r.canToggleRepeatTrack === "boolean" ? (r.canToggleRepeatTrack && repeatTrkDenied.length === 0) : repeatTrkDenied.length === 0,
         repeatReason: (repeatCtxDenied.length && repeatTrkDenied.length) ? repeatCtxDenied.join(", ") : repeatTrkDenied.join(", "),
-        canNext: nextDenied.length === 0,
-        canPrev: prevDenied.length === 0,
-        canSeek: seekDenied.length === 0,
+        canNext: typeof r.canSkipNext === "boolean" ? (r.canSkipNext && nextDenied.length === 0) : nextDenied.length === 0,
+        canPrev: typeof r.canSkipPrevious === "boolean" ? (r.canSkipPrevious && prevDenied.length === 0) : prevDenied.length === 0,
+        canSeek: typeof r.canSeek === "boolean" ? (r.canSeek && seekDenied.length === 0) : seekDenied.length === 0,
         canViewQueue: qViewDenied.length === 0,
-        canAddQueue: qInsertDenied.length === 0,
-        queueReason: [...qViewDenied, ...qInsertDenied].filter(Boolean).join(", "),
+        canAddQueue: (typeof r.canAddToQueue === "boolean" ? r.canAddToQueue : true) && qInsertDenied.length === 0 && qAddDenied.length === 0,
+        canReorderQueue: qSetDenied.length === 0 && qInsertDenied.length === 0,
+        queueReason: [...qViewDenied, ...qSetDenied, ...qAddDenied, ...qInsertDenied].filter(Boolean).join(", "),
       };
     }
 
@@ -141,6 +147,10 @@
       });
     }
 
+    function getLeftSidebarEl() {
+      return document.querySelector(".Root__left-sidebar, #Desktop_LeftSidebar_Id");
+    }
+
     function setLibraryOpen(on) {
       libraryOpen = !!(enabled && on);
       if (document.documentElement) {
@@ -150,6 +160,12 @@
         activeTab = "library";
         closeQueueSheet();
         closeNowPlaying();
+        const side = getLeftSidebarEl();
+        if (side) {
+          if (side.style && side.style.setProperty) side.style.setProperty("--left-sidebar-width", "100%");
+          const exp = side.querySelector('button[aria-label*="Open Your Library"], button[aria-label*="Expand Your Library"]');
+          if (exp) { try { exp.click(); } catch {} }
+        }
       } else if (activeTab === "library") {
         activeTab = "home";
       }
@@ -396,7 +412,9 @@
       const capEl = ov.querySelector("#ss-q-cap");
       const capParts = [];
       capParts.push(caps.canViewQueue ? "Live queue read: Available" : `Queue read restricted (${caps.queueReason || "session"})`);
-      capParts.push(caps.canAddQueue ? "Add to queue: Allowed" : "Add/reorder: Restricted on Free");
+      if (!caps.canAddQueue) capParts.push("Add/reorder: Restricted on Free");
+      else if (!caps.canReorderQueue) capParts.push("Add allowed · Reorder restricted on Free");
+      else capParts.push("Add to queue: Allowed");
       capEl.textContent = capParts.join(" · ");
 
       document.body.append(ov);
@@ -550,17 +568,27 @@
       });
     }
 
+    let historyUnsub = false;
     function wireLibraryClicks() {
-      const side = document.querySelector(".Root__left-sidebar");
-      if (!side || side.dataset.ssWired === "1") return;
-      side.dataset.ssWired = "1";
-      side.addEventListener("click", (ev) => {
-        if (!libraryOpen) return;
-        const link = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
-        if (link) {
-          setTimeout(() => setLibraryOpen(false), 120);
+      const side = getLeftSidebarEl();
+      if (side && side.dataset.ssWired !== "1") {
+        side.dataset.ssWired = "1";
+        side.addEventListener("click", (ev) => {
+          if (!libraryOpen) return;
+          const target = ev.target && ev.target.closest ? ev.target : null;
+          if (!target) return;
+          if (target.closest('button[aria-label*="Your Library"], button[aria-label*="Create"], button[aria-label*="Filter"], button[aria-label*="Clear"]')) return;
+          const item = target.closest('a[href], [role="row"], [role="listitem"], [aria-posinset]');
+          if (item) setTimeout(() => setLibraryOpen(false), 140);
+        });
+      }
+      if (!historyUnsub) {
+        const hist = getPlatform()?.History;
+        if (hist && typeof hist.listen === "function") {
+          historyUnsub = true;
+          try { hist.listen(() => { if (libraryOpen) setLibraryOpen(false); }); } catch {}
         }
-      });
+      }
     }
 
     function sync(isMobileOn) {

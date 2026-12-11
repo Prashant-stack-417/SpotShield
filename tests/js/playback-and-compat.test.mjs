@@ -581,26 +581,18 @@ test("SpotShieldMobileUI manages Library tab, track menu, Queue sheet, capabilit
         const matchSingle = (n, s) => {
           if (s.startsWith("#")) return n.id === s.slice(1);
           if (s.startsWith(".")) return n.className.split(/\s+/).includes(s.slice(1));
-          const mAttr = s.match(/^([a-z0-9]*)\[([^=\]]+)(?:="([^"]*)")?\]$/i);
+          const mAttr = s.match(/^([a-z0-9]*)\[([^*=\]]+)(\*?)(?:="([^"]*)")?\]$/i);
           if (mAttr) {
             if (mAttr[1] && n.tagName !== mAttr[1].toUpperCase()) return false;
             const v = n.getAttribute(mAttr[2]);
-            return mAttr[3] !== undefined ? v === mAttr[3] : v !== null;
-          }
-          if (s.includes("[")) {
-            const tag = s.split("[")[0];
-            if (tag && n.tagName !== tag.toUpperCase()) return false;
-            const attrMatch = s.match(/\[([^=\]*]+)(\*?)="([^"]*)"\]/);
-            if (attrMatch) {
-              const v = String(n.getAttribute(attrMatch[1]) || "");
-              return attrMatch[2] === "*" ? v.includes(attrMatch[3]) : v === attrMatch[3];
-            }
+            if (mAttr[4] === undefined) return v !== null;
+            return mAttr[3] === "*" ? String(v || "").includes(mAttr[4]) : v === mAttr[4];
           }
           return n.tagName === s.toUpperCase();
         };
         const matches = (n, s) => {
-          if (!s.includes(" ")) return matchSingle(n, s);
-          const segs = s.split(/\s+/);
+          const segs = s.match(/(?:[^\s"]+|"[^"]*")+/g) || [s];
+          if (segs.length <= 1) return matchSingle(n, segs[0]);
           if (!matchSingle(n, segs[segs.length - 1])) return false;
           let cur = n.parentNode;
           for (let i = segs.length - 2; i >= 0; i--) {
@@ -629,6 +621,11 @@ test("SpotShieldMobileUI manages Library tab, track menu, Queue sheet, capabilit
   const headEl = el("head");
   const bodyEl = el("body");
   rootEl.append(headEl, bodyEl);
+  const leftSide = el("div", { id: "Desktop_LeftSidebar_Id" });
+  const expandBtn = el("button", { "aria-label": "Open Your Library" });
+  let expandedClicks = 0;
+  expandBtn.addEventListener("click", () => { expandedClicks++; });
+  leftSide.append(expandBtn);
   const trackRow = el("div", { "data-testid": "tracklist-row" });
   const col2 = el("div", { "aria-colindex": "2" });
   const titleLink = el("a", { "data-testid": "internal-track-link", href: "/track/abc123" });
@@ -638,7 +635,7 @@ test("SpotShieldMobileUI manages Library tab, track menu, Queue sheet, capabilit
   col2.append(titleLink, artistLink);
   const col5 = el("div", { "aria-colindex": "5" });
   trackRow.append(col2, col5);
-  bodyEl.append(trackRow);
+  bodyEl.append(leftSide, trackRow);
 
   const doc = {
     documentElement: rootEl,
@@ -665,10 +662,18 @@ test("SpotShieldMobileUI manages Library tab, track menu, Queue sheet, capabilit
       metadata: { title: "Current Playing Track", artist_name: "Artist A" },
     },
     restrictions: {
+      canSeek: false,
+      canSkipPrevious: false,
+      canToggleShuffle: false,
+      canToggleRepeatContext: true,
+      canToggleRepeatTrack: false,
       disallowTogglingShuffleReasons: ["mft_disallow"],
       disallowTogglingRepeatContextReasons: [],
-      disallowTogglingRepeatTrackReasons: ["premium_only"],
-      disallowInsertingIntoNextTracksReasons: ["premium_only"],
+      disallowTogglingRepeatTrackReasons: ["mft_disallow"],
+      disallowSeekingReasons: ["mft_disallow"],
+      disallowSkippingPreviousReasons: ["mft_disallow"],
+      disallowSetQueueReasons: ["mft_disallow"],
+      disallowAddToQueueReasons: [],
       disallowViewingQueueReasons: [],
     },
   };
@@ -695,11 +700,14 @@ test("SpotShieldMobileUI manages Library tab, track menu, Queue sheet, capabilit
     ui.setLibraryOpen(true);
     assert.equal(rootEl.classList.contains("spotshield-tab-library"), true);
     assert.equal(ui.hasOpenOverlay(), true);
+    assert.equal(expandedClicks, 1);
 
     ui.openNowPlaying();
     const np = doc.getElementById("spotshield-now-playing");
     assert.ok(np, "Now Playing sheet mounted");
     assert.equal(np.querySelector('[data-np="shuffle"]').disabled, true);
+    assert.equal(np.querySelector('[data-np="prev"]').disabled, true);
+    assert.equal(np.querySelector(".ss-np-seek").disabled, true);
     assert.equal(np.querySelector('[data-np="repeat"]').disabled, false);
 
     await ui.openQueueSheet();

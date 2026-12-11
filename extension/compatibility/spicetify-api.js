@@ -548,8 +548,9 @@
         const right = middle.parentElement === nav && middle.nextElementSibling;
         if (right) {
           const row = right.children.length === 1 && right.firstElementChild.id !== "spectra-topbar" ? right.firstElementChild : right;
+          const avatar = row.querySelector('[data-testid="user-widget-link"]');
           const first = row.firstElementChild === document.getElementById("spectra-topbar") ? row.firstElementChild.nextElementSibling : row.firstElementChild;
-          return { parent: row, before: first };
+          return { parent: row, before: avatar && avatar.parentElement === row ? avatar : first };
         }
       }
       const back = q('[data-testid="top-bar-back-button"], button[aria-label="Go back"]');
@@ -568,9 +569,12 @@
       } else if (!host.isConnected || !host.classList.contains("floating")) {
         host.classList.add("floating");
         try {
-          const hit = document.elementFromPoint(Math.max(16, (window.innerWidth || 0) - 30), 28);
+          const w = window.innerWidth || 0;
+          const hit = document.elementFromPoint(Math.max(16, w - 30), 28);
           const blocker = hit && !host.contains(hit) && hit.closest && hit.closest("button, a[href], [role='button']");
-          host.classList.toggle("shift-left", !!blocker);
+          const avatar = q('[data-testid="user-widget-link"]');
+          const avatarRight = avatar && w > 0 && avatar.getBoundingClientRect().right >= w - 72;
+          host.classList.toggle("shift-left", !!(blocker || avatarRight));
         } catch {}
         document.body.append(host);
       }

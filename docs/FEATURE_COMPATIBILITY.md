@@ -2,7 +2,7 @@
 
 This report records the verified implementation status, security boundaries, automated test coverage, and remaining physical-device checks for **SpotShield Web v3.0.0** targeting **OnePlus 11 (Android / OxygenOS, unrooted)** on a **Spotify Free** account.
 
-> **Verification Policy**: Automated tests on JVM, Node.js, static security scanning, Android Lint, and R8 release compilation cannot log into a live Spotify Free account or exercise hardware Widevine CDM / Bluetooth AVRCP / OxygenOS screen-off playback. No feature is promoted to `WORKING — verified` until verified directly on a physical Android device via ADB ([REAL_DEVICE_CHECKLIST.md](REAL_DEVICE_CHECKLIST.md)). During this audit, `adb devices -l` returned `0` attached devices.
+> **Verification Policy**: Automated tests on JVM, Node.js, static security scanning, Android Lint, and R8 release compilation cannot log into a live Spotify Free account or exercise hardware Widevine CDM / Bluetooth AVRCP / OxygenOS screen-off playback. No feature is promoted to `WORKING — verified` until verified end-to-end on a physical Android device via ADB ([REAL_DEVICE_CHECKLIST.md](REAL_DEVICE_CHECKLIST.md)). During this pass, an earlier live ADB session on **OnePlus 11 (`CPH2447`, Android 16, WebView `158.0.8127.92`)** captured Spotify's live 2026 Desktop DOM selectors (`#Desktop_LeftSidebar_Id`, `#main-view`, `[data-testid="now-playing-widget-v2"]`, `LayoutResizer__inline-start`, Free-tier `mft_disallow` restrictions); ADB was then disconnected before installing the updated rebuild, which is verified across Chromium (`360/390/430/844x390`) on a matching live 2026 DOM fixture.
 
 ## Status Legend
 
@@ -42,4 +42,4 @@ This report records the verified implementation status, security boundaries, aut
 - **Gradle Kotlin Tests**: `:core:test`, `:modules:test`, `:app:testDebugUnitTest` — **all passing** (`0` failures/errors/skipped)
 - **Android Lint**: `:app:lintDebug` — **0 errors**
 - **Debug & Release Compilation**: `:app:assembleDebug` -> [SpotShield-Web-debug.apk](file:///F:/SpotShield/release/SpotShield-Web-debug.apk) (`apksigner` Scheme v2 verified) and `:app:assembleRelease` (`isDebuggable=false`, R8 minification & resource shrinking verified; unsigned release APK output generated cleanly when signing env vars are unset)
-- **ADB Device Check**: `adb devices -l` reported `0` attached devices; physical OnePlus 11 checks remain open in [REAL_DEVICE_CHECKLIST.md](REAL_DEVICE_CHECKLIST.md).
+- **ADB Device Check**: Live DOM structure and Free-tier `restrictions` were inspected on **OnePlus 11 (`CPH2447`, Android 16, WebView `158.0.8127.92`)** prior to these layout fixes; ADB is currently disconnected (`there in no adb`), so live device re-verification of the updated [SpotShield-Web-debug.apk](file:///F:/SpotShield/release/SpotShield-Web-debug.apk) remains open in [REAL_DEVICE_CHECKLIST.md](REAL_DEVICE_CHECKLIST.md).
