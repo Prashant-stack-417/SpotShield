@@ -1,0 +1,30 @@
+{
+  "workflow": {
+    "tdd_mode": false,
+    "require_verification": true,
+    "auto_commit": true,
+    "commit_docs": true,
+    "commit_plans": true
+  },
+  "model_profile": {
+    "planner": "inherit",
+    "executor": "inherit",
+    "reviewer": "inherit",
+    "researcher": "inherit",
+    "debugger": "inherit"
+  },
+  "integrations": {
+    "github": true,
+    "gitlab": false,
+    "jira": false
+  },
+  "advanced": {
+    "dispatch_isolation": "process",
+    "capacity": "auto",
+    "require_human_approval": [
+      "destructive",
+      "security",
+      "architecture"
+    ]
+  }
+}
