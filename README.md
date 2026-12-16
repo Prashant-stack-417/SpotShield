@@ -1,51 +1,81 @@
 # SpotShield Web
 
-**SpotShield Web** is a standalone, non-root Android APK that runs the official Spotify Web Player (`https://open.spotify.com/`) inside a security-hardened Android System WebView with an integrated Spicetify-compatible customization engine, honest Spotify Free playback/shuffle verification, and background media playback tailored for **OnePlus 11 (OxygenOS)**.
+**SpotShield Web** (`v3.0.0`, package `com.spotshield.app`) is a standalone, non-root Android APK that runs the official Spotify Web Player (`https://open.spotify.com/`) inside an Android System WebView with an isolated Spicetify-compatible customization runtime, mobile-responsive layout adaptation, live capability auditing, and background media playback tuned for **OnePlus 11 (OxygenOS)**.
 
-> No root access, Shizuku, modified native `com.spotify.music` APK, or external companion app switching is required.
+> No root access, Shizuku, modified `com.spotify.music` APK, or external app switching is required.
 
 ---
 
 ## Key Capabilities
 
-- **Official Spotify Web Player + Persistent Sessions**: Streams audio directly from Spotify over HTTPS using WebView Widevine DRM (`spotify.com`-scoped) and persistent `CookieManager` storage.
-- **Integrated Spicetify Compatibility Runtime**:
-  - Supports web-compatible Spicetify APIs (`Spicetify.Player`, `Platform`, `React`, `ReactDOM`, `Menu`, `ContextMenu`, `PopupModal`, `LocalStorage`, `showNotification`, `CosmosAsync`, `Topbar`, `Playbar`, `Keyboard`, `Mousetrap`, `URI`).
-  - Includes **SpectraClassMatch** + runtime `css-map.json` selector translation, live CSS variable (`--spice-*`) recoloring, 5 built-in color presets (`SpotShield Emerald`, `Nord Frost`, `Melo Monochrome`, `Midnight Violet`, `Spotify Dark`), custom CSS snippets, and **OnePlus 11 portrait responsive layout rules**.
-  - Enforces **explicit user consent**, **static risk scanning**, **crash isolation**, **Safe Mode recovery**, and strict isolation blocking `AuthorizationAPI`, `Session`, tokens, and cookies from third-party scripts.
-- **Verified Shuffle, Repeat & Queue Auditing**:
-  - Reads Spotify's real `PlayerAPI` capability restrictions (`disallowTogglingShuffleReasons`, etc.) instead of faking unsupported controls.
-  - Compares played track URIs against playlist order (`ShuffleOrderVerifier`) and exposes Smart Shuffle disabling + read-only queue inspection (`QueueInspector`).
+- **Official Spotify Web Player & Persistent Login**: Streams directly over HTTPS with `spotify.com`-scoped Widevine DRM, OAuth popup handling (`accounts.spotify.com`), and persistent `CookieManager` storage.
+- **Mobile-Responsive Desktop Web UI & Dashboard**:
+  - **Player (`MOBILE_VIEW`)**: Adapts Spotify Desktop Web to portrait and landscape phones without shrinking the desktop canvas—bottom navigation bar, dedicated **Library** tab (with Liked Songs hub), single-column tracklists with `>= 48dp` menu actions, mini-player clearance, queue bottom sheet, and **Now Playing** overlay with horizontal swipe track skip and Android Back dismissal.
+  - **Dashboard (`appassets.androidplatform.net`)**: Mobile-friendly local WebView UI (`Themes`, `Colors`, `Plugins`, `Snippets`, `CSS`, `Library`, `Settings`).
+- **Isolated Spicetify Compatibility Engine**:
+  - Provides web-compatible `Spicetify` APIs (`Player`, `Platform`, `React`, `ReactDOM`, `Menu`, `ContextMenu`, `PopupModal`, `LocalStorage`, `showNotification`, `CosmosAsync`, `Topbar`, `Playbar`, `Keyboard`, `Mousetrap`, `URI`).
+  - Runs third-party JavaScript extensions out-of-page inside [`ExtensionSandboxHost`](app/src/main/java/com/spotshield/app/ExtensionSandboxHost.kt) over `WebMessageChannel` RPC—requiring explicit user consent, static risk scanning, Safe Mode bypass, and strict isolation blocking cookies, auth tokens, `AuthorizationAPI`, `Session`, `/v1/me`, and native Android bridges.
+  - Includes [`SpectraClassMatch`](extension/compatibility/classmatch.js) + runtime `css-map.json` selector translation, live `--spice-*` variable recoloring, 5 offline color presets (**SpotShield Green**, **AMOLED Obsidian**, **Nord Frost**, **Melo Monochrome**, **Midnight Violet**), custom `color.ini` import, and custom CSS/snippets.
+- **Honest Playback & Capability Auditing**:
+  - Reads Spotify's real `PlayerAPI` `restrictions` instead of simulating unsupported Free-tier toggles (`PlaybackCapabilities`).
+  - Audits played track order against playlist sequence (`ShuffleOrderVerifier`), reports shuffle/Smart Shuffle/repeat restrictions cleanly (`RepeatController`), and exposes read-only live queue inspection (`QueueInspector`).
 - **Background Playback & OxygenOS Controls**:
-  - Runs as a `mediaPlayback` foreground service (`PlaybackService`) with lock-screen & Bluetooth AVRCP `MediaSession` controls, public `AudioManager` focus handling, noisy disconnect auto-pause, headphone reconnect resumption, and a OnePlus Battery Optimization (`App Info`) shortcut.
+  - Runs [`PlaybackService`](app/src/main/java/com/spotshield/app/PlaybackService.kt) as a `mediaPlayback` foreground service exposing lock-screen and Bluetooth AVRCP `MediaSession` controls, `ACTION_AUDIO_BECOMING_NOISY` auto-pause on disconnect, `AudioDeviceCallback` headphone reconnect resume, and an **App Info** battery-optimization shortcut.
+  - Visual upgrade-banner hiding CSS remains optional in Settings (`hideUpgradeBanners`); audio ad detection and muting are not included.
+
+---
+
+## Architecture Overview
+
+| Module / Directory | Responsibility |
+|---|---|
+| `app/` | `MainActivity`, `PlayerHost` (`WebMessagePort` bridge), `ExtensionSandboxHost`, `PlaybackService`, `SpotShieldStore`, generated `assets/` |
+| `core/` | Security & policy checks (`BridgeSecurityPolicy`, `ExtensionRiskScanner`, `WebViewPolicy`, `AuthSessionPolicy`, `DiagnosticsModel`) |
+| `modules/` | Pure-Kotlin verification (`PlaybackCapabilities`, `ShuffleOrderVerifier`, `RepeatController`, `QueueInspector`) |
+| `extension/` | `Spicetify` compat layer, out-of-page sandbox runtime, mobile Web UI adapter, themes, and local Dashboard SPA |
+| `scripts/` | Zero-dependency JS bundler & adaptive icon generator (`build-bundle.mjs`) and static security scanner (`security-scan.mjs`) |
+| `tests/` | Node.js unit/compatibility test suite (`tests/js/*.test.mjs`) |
+| `.github/workflows/` | GitHub Actions CI & APK builds (`ci.yml`, `build.yml`) using Gradle `9.9.4`, AGP `9.5.3`, Kotlin `2.2.10`, Build Tools `36.0.0` |
 
 ---
 
 ## Documentation
 
-- [Feature Compatibility Report & Limitations](docs/FEATURE_COMPATIBILITY.md)
-- [Real-Device Verification Checklist (OnePlus 11 + Spotify Free)](docs/REAL_DEVICE_CHECKLIST.md)
-- [Architecture Overview](docs/ARCHITECTURE.md)
-- [Installation & Build Instructions (Windows + Android)](docs/INSTALL_AND_BUILD.md)
+- [Installation & Build Guide (Windows + Android)](docs/INSTALL_AND_BUILD.md)
+- [Architecture Details](docs/ARCHITECTURE.md)
+- [Feature Compatibility & Limitations](docs/FEATURE_COMPATIBILITY.md)
+- [Real-Device Checklist (OnePlus 11 + Spotify Free)](docs/REAL_DEVICE_CHECKLIST.md)
 - [Security Policy & WebView Boundaries](SECURITY.md)
 - [Contributing Guidelines](CONTRIBUTING.md)
 - [Third-Party Notices & License Attribution](THIRD_PARTY_NOTICES.md)
 
 ---
 
-## Quick Build (Windows)
+## Quick Build & Checks
+
+### Local Windows Build (requires JDK 17 + Android SDK 35 / Build-Tools 36.0.0 + Node.js 22)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Build-SpotShield.ps1
 ```
 
-Outputs verified debug APK at:
-`F:\SpotShield\release\SpotShield-Web-debug.apk`
+Outputs debug APK at `F:\SpotShield\release\SpotShield-Web-debug.apk`.
 
-See [docs/INSTALL_AND_BUILD.md](docs/INSTALL_AND_BUILD.md) for prerequisite SDK details and release APK signing instructions.
+### JS Bundle, Unit Tests & Security Scan (Node 22+)
+
+```powershell
+node scripts/build-bundle.mjs
+node --test tests/js/core-and-package.test.mjs tests/js/playback-and-compat.test.mjs
+node scripts/security-scan.mjs
+```
+
+### Installing Updates on Android
+
+- On OnePlus/Android, the app displays as **Spotify** (package `com.spotshield.app`).
+- Installing an APK signed with a different key (such as comparing two ephemeral GitHub Actions debug builds or local vs CI builds) triggers Android's `"package conflicts with an existing package"` error. Uninstall the existing `com.spotshield.app` build first (leave Play Store `com.spotify.music` untouched), or sign consistently via release keystore secrets configured in [app/build.gradle.kts](app/build.gradle.kts).
 
 ---
 
 ## License
 
-Licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream MIT attributions and architectural references.
+Licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream attributions and references.
