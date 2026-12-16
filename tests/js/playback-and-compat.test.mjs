@@ -736,3 +736,106 @@ test("SpotShieldMobileUI manages Library tab, track menu, Queue sheet, capabilit
     globalThis.document = prevDoc;
   }
 });
+
+test("android-player-glue prefers Spicetify.Player over legacy DOM scraping when PlayerAPI is active", () => {
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  const prevLoc = globalThis.location;
+  const prevSetInterval = globalThis.setInterval;
+  const prevSetTimeout = globalThis.setTimeout;
+  const prevSpicetify = globalThis.Spicetify;
+  const timers = [];
+  const timeouts = [];
+  const domClicks = [];
+  const spicetifyCalls = [];
+
+  const playBtn = {
+    disabled: false,
+    getAttribute: (k) => (k === "aria-label" ? "Play" : null),
+    click: () => domClicks.push("dom-play"),
+    querySelector: () => null,
+  };
+  const nextBtn = {
+    disabled: false,
+    getAttribute: () => null,
+    click: () => domClicks.push("dom-next"),
+  };
+  const widgetBar = {
+    innerText: "DOM Song\nDOM Artist",
+    querySelector: (s) => (s === '[data-test-id="play-pause-button"]' ? playBtn : null),
+  };
+  const selectors = {
+    '[data-testid="now-playing-widget"]': widgetBar,
+    '[data-testid="control-button-playpause"]': playBtn,
+    '[data-testid="control-button-skip-forward"]': nextBtn,
+  };
+
+  const win = {
+    location: { origin: "https://open.spotify.com" },
+    top: null,
+    addEventListener() {},
+    __spotshield: {
+      state: { platform: { PlayerAPI: { getState: () => ({}) } } },
+    },
+    Spicetify: {
+      Player: {
+        data: { isPaused: false, duration: 180000, item: { name: "Spicetify Track", metadata: { title: "Spicetify Track", artist_name: "Artist S" } } },
+        getProgress: () => 12000,
+        next: () => spicetifyCalls.push("spicetify-next"),
+        togglePlay: () => spicetifyCalls.push("spicetify-toggle"),
+        play: () => spicetifyCalls.push("spicetify-play"),
+        pause: () => spicetifyCalls.push("spicetify-pause"),
+        back: () => spicetifyCalls.push("spicetify-back"),
+        seek: () => {},
+        addEventListener() {},
+      },
+    },
+  };
+  win.top = win;
+  globalThis.window = win;
+  globalThis.location = win.location;
+  globalThis.Spicetify = win.Spicetify;
+  globalThis.document = {
+    querySelector: (sel) => selectors[sel] || null,
+    querySelectorAll: () => [],
+  };
+  globalThis.setInterval = (fn, ms) => {
+    const id = prevSetInterval(fn, ms);
+    timers.push(id);
+    return id;
+  };
+  globalThis.setTimeout = (fn, ms) => {
+    const id = prevSetTimeout(fn, ms);
+    timeouts.push(id);
+    return id;
+  };
+
+  const gluePath = require.resolve("../../extension/runtime/android-player-glue.js");
+  delete require.cache[gluePath];
+  try {
+    require(gluePath);
+    win.__spotshieldCommand("next");
+    win.__spotshieldCommand("toggle");
+    assert.deepEqual(spicetifyCalls, ["spicetify-next", "spicetify-toggle"]);
+    assert.deepEqual(domClicks, []);
+
+    // When PlayerAPI is unavailable (e.g. Native Mobile UA compat), DOM button fallback still activates
+    win.__spotshield.state.platform = null;
+    win.Spicetify.Player.data = null;
+    selectors['[data-testid="now-playing-widget"]'] = null;
+    selectors['[data-testid="floating-now-playing-bar"]'] = widgetBar;
+    selectors['[data-testid="npv-play-button"]'] = playBtn;
+    win.__spotshieldCommand("play");
+    assert.deepEqual(domClicks, ["dom-play"]);
+  } finally {
+    timers.forEach((id) => clearInterval(id));
+    timeouts.forEach((id) => clearTimeout(id));
+    delete require.cache[gluePath];
+    globalThis.window = prevWin;
+    globalThis.document = prevDoc;
+    globalThis.location = prevLoc;
+    globalThis.setInterval = prevSetInterval;
+    globalThis.setTimeout = prevSetTimeout;
+    globalThis.Spicetify = prevSpicetify;
+  }
+});

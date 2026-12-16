@@ -172,19 +172,20 @@
         controller.addToQueueVerified(uri).then((r) => { lastControlResult = r; lastPlaybackKey = ""; refreshPlaybackSoon(); });
         return;
       }
-      const mobile = mobilePlayer();
+      const S = window.Spicetify;
+      const hasPlayerApi = !!(window.__spotshield?.state?.platform?.PlayerAPI);
+      const mobile = !hasPlayerApi ? mobilePlayer() : null;
       if (mobile && ["play","pause","toggle","next","prev"].includes(action)) {
         if (action === "next" || action === "prev") {
           const skip = action === "next" ? byId("npv-skip-forward-button") || byId("control-button-skip-forward") : byId("npv-skip-previous-button") || byId("control-button-skip-back");
           if (skip && !skip.disabled) skip.click();
-          else window.Spicetify?.Player?.[action === "next" ? "next" : "back"]?.();
+          else S?.Player?.[action === "next" ? "next" : "back"]?.();
         } else if (action === "toggle" || mobile.playing !== (action === "play")) {
           mobile.button.click();
         }
         setTimeout(pushTrack, 200);
         return;
       }
-      const S = window.Spicetify;
       if (!S || !S.Player) return;
       switch (action) {
         case "play": S.Player.play(); break;
@@ -225,39 +226,38 @@
     return /^\d+(:\d{2})+$/.test(value) ? value.split(":").reduce((v,n) => v*60+Number(n),0)*1000 : 0;
   }
   function pushTrack() {
-    const mobile = mobilePlayer();
-    if (mobile) {
-      const lines = mobile.bar.innerText.trim().split(/\n+/);
-      const times = mobile.desktop ? [byId("playback-position")?.textContent, byId("playback-duration")?.textContent] : byId("npv-progress-bar-time-labels")?.innerText.trim().split(/\s+/) || [];
-      const info = {type:"track", title:lines[0] || "", artist:lines.slice(1).join(", "),
-        art:mobile.bar.querySelector("img")?.src || "", playing:mobile.playing,
-        duration:clockMs(times[1] || ""), position:clockMs(times[0] || "")};
-      const key = JSON.stringify([info.title,info.artist,info.playing,info.duration]);
-      if (key !== lastTrackKey) { lastTrackKey = key; send(info); refreshPlaybackSoon(); }
+    const S = window.Spicetify;
+    const d = S && S.Player && S.Player.data;
+    const it = d && d.item;
+    if (it) {
+      const md = it.metadata || {};
+      const info = {
+        type: "track",
+        title: md.title || it.name || "",
+        artist: md.artist_name || (it.artists || []).map((a) => a && a.name).filter(Boolean).join(", ") || "",
+        album: md.album_title || (it.album && it.album.name) || "",
+        art: md.image_xlarge_url || md.image_large_url || md.image_url || "",
+        playing: !d.isPaused,
+        duration: +d.duration || 0,
+        position: (() => { try { return +S.Player.getProgress() || 0; } catch { return 0; } })(),
+      };
+      const key = [info.title, info.artist, info.playing, info.art].join("\u0001");
+      if (key !== lastTrackKey) {
+        lastTrackKey = key;
+        send(info);
+        refreshPlaybackSoon();
+      }
       return;
     }
-    const S = window.Spicetify;
-    if (!S || !S.Player) return;
-    const d = S.Player.data || {};
-    const it = d.item;
-    if (!it) return;
-    const md = it.metadata || {};
-    const info = {
-      type: "track",
-      title: md.title || it.name || "",
-      artist: md.artist_name || (it.artists || []).map((a) => a && a.name).filter(Boolean).join(", ") || "",
-      album: md.album_title || (it.album && it.album.name) || "",
-      art: md.image_xlarge_url || md.image_large_url || md.image_url || "",
-      playing: !d.isPaused,
-      duration: +d.duration || 0,
-      position: (() => { try { return +S.Player.getProgress() || 0; } catch { return 0; } })(),
-    };
-    const key = [info.title, info.artist, info.playing, info.art].join("\u0001");
-    if (key !== lastTrackKey) {
-      lastTrackKey = key;
-      send(info);
-      refreshPlaybackSoon();
-    }
+    const mobile = mobilePlayer();
+    if (!mobile) return;
+    const lines = mobile.bar.innerText.trim().split(/\n+/);
+    const times = mobile.desktop ? [byId("playback-position")?.textContent, byId("playback-duration")?.textContent] : byId("npv-progress-bar-time-labels")?.innerText.trim().split(/\s+/) || [];
+    const info = {type:"track", title:lines[0] || "", artist:lines.slice(1).join(", "),
+      art:mobile.bar.querySelector("img")?.src || "", playing:mobile.playing,
+      duration:clockMs(times[1] || ""), position:clockMs(times[0] || "")};
+    const key = JSON.stringify([info.title,info.artist,info.playing,info.duration]);
+    if (key !== lastTrackKey) { lastTrackKey = key; send(info); refreshPlaybackSoon(); }
   }
 
   setInterval(() => {
