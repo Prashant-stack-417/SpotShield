@@ -1069,3 +1069,16 @@ html.spotshield-mobile img {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+
+/* Reserve the full transport hit area within the compact player. */
+html.spotshield-mobile #main [data-testid="now-playing-bar"] div:has(> [data-testid="player-controls"]),
+html.spotshield-mobile #main [data-testid="now-playing-bar"] [data-testid="player-controls"] {
+  flex: 0 0 48px !important;
+  width: 48px !important;
+  min-width: 48px !important;
+}
+html.spotshield-mobile #main [data-testid="now-playing-bar"] [data-testid="general-controls"] {
+  position: static !important;
+  transform: none !important;
+  width: 48px !important;
+}

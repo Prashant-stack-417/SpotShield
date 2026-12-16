@@ -49,6 +49,20 @@ class PlaybackService : Service() {
     private lateinit var audioManager: AudioManager
     private var mediaSession: MediaSession? = null
     private var isForeground = false
+    // Keep audio-focus eligibility during a short pause, including a headset
+    // pause while the Activity is backgrounded. A long pause releases the service.
+    private val releasePausedForeground = Runnable {
+        if (isForeground && !isPlaying()) {
+            stopForeground(STOP_FOREGROUND_DETACH)
+            isForeground = false
+        }
+    }
+
+    private fun resumeFromSystem() {
+        render(resuming = true)
+        PlayerHost.control("play")
+    }
+
     private var cachedArtUrl: String = ""
     private var cachedArtBitmap: Bitmap? = null
 
@@ -93,7 +107,7 @@ class PlaybackService : Service() {
 
         mediaSession = MediaSession(this, "SpotShieldWeb").apply {
             setCallback(object : MediaSession.Callback() {
-                override fun onPlay() { PlayerHost.control("play") }
+                override fun onPlay() { resumeFromSystem() }
                 override fun onPause() { PlayerHost.control("pause") }
                 override fun onStop() { PlayerHost.control("pause") }
                 override fun onSkipToNext() { PlayerHost.control("next") }
@@ -117,7 +131,7 @@ class PlaybackService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_TOGGLE -> PlayerHost.control("toggle")
+            ACTION_TOGGLE -> if (isPlaying()) PlayerHost.control("pause") else resumeFromSystem()
             ACTION_NEXT -> PlayerHost.control("next")
             ACTION_PREV -> PlayerHost.control("prev")
         }
@@ -125,7 +139,7 @@ class PlaybackService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun render() {
+    private fun render(resuming: Boolean = false) {
         val session = mediaSession ?: return
         val t = currentTrack ?: Track()
         if (t.artUrl.isNotEmpty() && t.artUrl != cachedArtUrl) {
@@ -204,10 +218,16 @@ class PlaybackService : Service() {
             )
             .build()
 
-        if (t.playing) {
+        if (t.playing || resuming) {
+            main.removeCallbacks(releasePausedForeground)
             if (!isForeground) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                    try {
+                        startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                    } catch (e: IllegalStateException) {
+                        Log.w(TAG, "Foreground playback promotion unavailable", e)
+                        return
+                    }
                 } else {
                     startForeground(NOTIFICATION_ID, notif)
                 }
@@ -215,9 +235,10 @@ class PlaybackService : Service() {
             } else {
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notif)
             }
+            if (resuming && !t.playing) main.postDelayed(releasePausedForeground, PAUSE_GRACE_MS)
         } else if (isForeground) {
-            stopForeground(STOP_FOREGROUND_DETACH)
-            isForeground = false
+            main.removeCallbacks(releasePausedForeground)
+            main.postDelayed(releasePausedForeground, PAUSE_GRACE_MS)
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notif)
         }
     }
@@ -278,6 +299,7 @@ class PlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(releasePausedForeground)
         instance = null
         try {
             unregisterReceiver(noisyReceiver)
@@ -293,6 +315,7 @@ class PlaybackService : Service() {
 
     companion object {
         private const val TAG = "SpotShieldPlaybackSvc"
+        private const val PAUSE_GRACE_MS = 5 * 60 * 1000L
         private const val CHANNEL_ID = "playback"
         private const val NOTIFICATION_ID = 101
         private const val ACTION_TOGGLE = "com.spotshield.app.ACTION_TOGGLE"
