@@ -304,6 +304,7 @@ html.spotshield-mobile [data-testid="tracklist-row"] [aria-colindex="2"] a[href*
 html.spotshield-mobile [data-testid="tracklist-row"] [data-testid="internal-track-link"] {
   display: -webkit-box !important;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden !important;
   line-height: 1.3 !important;
@@ -866,6 +867,7 @@ html.spotshield-mobile [data-testid="now-playing-bar"] [data-testid="control-but
   line-height: 1.25;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
