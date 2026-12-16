@@ -18,9 +18,9 @@ class SpotShieldApp : Application() {
                     @Suppress("DEPRECATION")
                     pm.getPackageInfo(context.packageName, 0)
                 }
-                info.versionName ?: "3.0.0"
+                info.versionName ?: "1.0.0"
             } catch (_: Exception) {
-                "3.0.0"
+                "1.0.0"
             }
         }
     }

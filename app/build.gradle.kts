@@ -39,8 +39,8 @@ android {
         applicationId = "com.spotshield.app"
         minSdk = 28
         targetSdk = 35
-        versionCode = 3
-        versionName = "3.0.0"
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     buildFeatures {

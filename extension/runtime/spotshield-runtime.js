@@ -8,7 +8,7 @@
   "use strict";
   if (root.__spotshield) return;
 
-  const VERSION = "3.0.0";
+  const VERSION = "1.0.0";
   const Compat = root.SpotShieldCompat;
   if (!Compat) return;
 
@@ -64,7 +64,7 @@
   function watchDOM(fn) {
     domWatchers.add(fn);
     ensureDomObserver();
-    try { fn(); } catch {}
+    try { fn(); } catch { }
     return () => domWatchers.delete(fn);
   }
 
@@ -363,7 +363,7 @@
   // ------------------------------------------------------------------ Topbar button & Messaging
   function post(type, data) {
     if (typeof window.__spotshieldHost === "function") {
-      try { window.__spotshieldHost(JSON.stringify(Object.assign({ type }, data || {}))); } catch {}
+      try { window.__spotshieldHost(JSON.stringify(Object.assign({ type }, data || {}))); } catch { }
     }
   }
 
@@ -514,15 +514,15 @@
       overlay.setAttribute("aria-modal", "true");
       overlay.innerHTML =
         '<div class="ss-sheet-box">' +
-          '<div class="ss-sheet-head">' +
-            '<div><h2>Liked Songs</h2><small id="ss-liked-count">Loading from your Spotify library...</small></div>' +
-            '<div class="ss-sheet-actions">' +
-              '<button type="button" class="ss-pill-btn play" id="ss-liked-play" disabled>Play</button>' +
-              '<button type="button" class="ss-pill-btn close" id="ss-liked-close">Close</button>' +
-            '</div>' +
-          '</div>' +
-          '<div class="ss-search-bar"><input id="ss-liked-search" type="search" placeholder="Filter liked songs..." autocomplete="off"></div>' +
-          '<div class="ss-sheet-list" id="ss-liked-list"><div class="ss-sheet-status">Fetching your saved tracks...</div></div>' +
+        '<div class="ss-sheet-head">' +
+        '<div><h2>Liked Songs</h2><small id="ss-liked-count">Loading from your Spotify library...</small></div>' +
+        '<div class="ss-sheet-actions">' +
+        '<button type="button" class="ss-pill-btn play" id="ss-liked-play" disabled>Play</button>' +
+        '<button type="button" class="ss-pill-btn close" id="ss-liked-close">Close</button>' +
+        '</div>' +
+        '</div>' +
+        '<div class="ss-search-bar"><input id="ss-liked-search" type="search" placeholder="Filter liked songs..." autocomplete="off"></div>' +
+        '<div class="ss-sheet-list" id="ss-liked-list"><div class="ss-sheet-status">Fetching your saved tracks...</div></div>' +
         '</div>';
       overlay.addEventListener("click", (ev) => {
         if (ev.target === overlay) closeLikedSongs();
@@ -669,12 +669,12 @@
   let mobileWatcherRegistered = false;
   const mobileUI = root.SpotShieldMobileUI && typeof root.SpotShieldMobileUI.createMobileUI === "function"
     ? root.SpotShieldMobileUI.createMobileUI({
-        getPlayer: () => window.Spicetify?.Player,
-        getPlatform: () => state.platform,
-        openLikedSongs,
-        isPlayerHost,
-        onOverlayChange: (open) => post("overlayState", { open }),
-      })
+      getPlayer: () => window.Spicetify?.Player,
+      getPlatform: () => state.platform,
+      openLikedSongs,
+      isPlayerHost,
+      onOverlayChange: (open) => post("overlayState", { open }),
+    })
     : null;
 
   function apply(payload) {
@@ -732,8 +732,8 @@
         try { compat.installSpicetify(VERSION); } catch (e) { console.warn("[SpotShield] compat setup failed", e); }
       }
       Compat.onReady(() => {
-        try { ensureTopbarButton(payload.topbarButton !== false, safeMode); } catch {}
-        try { injectLibraryLikedPin(); } catch {}
+        try { ensureTopbarButton(payload.topbarButton !== false, safeMode); } catch { }
+        try { injectLibraryLikedPin(); } catch { }
         if (safeMode) {
           compat.showNotification("SpotShield Safe Mode is active (extensions & themes disabled).", false, 5000);
         } else if (scripts.length) {
