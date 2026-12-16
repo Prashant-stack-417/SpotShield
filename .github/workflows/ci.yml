@@ -76,10 +76,10 @@ jobs:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
       - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        run: sdkmanager 'platforms;android-35' 'build-tools;36.0.0'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.9.4'
           cache-read-only: true
       - name: Run unit tests, Android Lint, debug & release APKs
         run: gradle --no-daemon :core:test :modules:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease

@@ -15,8 +15,8 @@
 
 ### Prerequisites
 - **JDK 17** (for example Temurin JDK 17 at `F:\SpotShield-tools\jdk-17` or Android Studio's JBR)
-- **Android SDK** with `platforms;android-35` and `build-tools;35.0.0` (e.g., `F:\SpotShield-tools\android-sdk` or `%LOCALAPPDATA%\Android\Sdk`)
-- **Gradle 8.9** (auto-downloaded and SHA-256 verified by `Build-SpotShield.ps1` if not already at `F:\SpotShield-tools\gradle-8.9`)
+- **Android SDK** with `platforms;android-35` and `build-tools;36.0.0` (e.g., `F:\SpotShield-tools\android-sdk` or `%LOCALAPPDATA%\Android\Sdk`)
+- **Gradle 9.9.4** (auto-downloaded and SHA-256 verified by `Build-SpotShield.ps1` if not already at `F:\SpotShield-tools\gradle-9.9.4`)
 - **Node.js 20+** (to regenerate `app/src/main/assets/spotshield-player.js` from `extension/` sources)
 
 ### Build, Test & Stage Debug APK
@@ -54,7 +54,7 @@ Unsigned/debug APKs are for testing and CI verification. Never commit keystores 
    ```
 3. Sign with Android Build-Tools `apksigner`:
    ```powershell
-   F:\SpotShield-tools\android-sdk\build-tools\35.0.0\apksigner.bat sign `
+   F:\SpotShield-tools\android-sdk\build-tools\36.0.0\apksigner.bat sign `
      --ks "$env:USERPROFILE\spotshield-release.jks" `
      --ks-key-alias spotshield `
      --out F:\SpotShield\release\SpotShield-Web-release-signed.apk `
@@ -62,5 +62,5 @@ Unsigned/debug APKs are for testing and CI verification. Never commit keystores 
    ```
 4. Verify the signature before distributing:
    ```powershell
-   F:\SpotShield-tools\android-sdk\build-tools\35.0.0\apksigner.bat verify --verbose F:\SpotShield\release\SpotShield-Web-release-signed.apk
+   F:\SpotShield-tools\android-sdk\build-tools\36.0.0\apksigner.bat verify --verbose F:\SpotShield\release\SpotShield-Web-release-signed.apk
    ```

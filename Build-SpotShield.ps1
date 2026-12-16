@@ -44,26 +44,26 @@ $sdkCandidates = @(
 
 $sdk = $sdkCandidates | Select-Object -First 1
 if (-not $sdk) {
-    throw "Android SDK not found. Install SDK Platform 35 + Build-Tools 35.0.0 at $tools\android-sdk or set ANDROID_HOME."
+    throw "Android SDK not found. Install SDK Platform 35 + Build-Tools 36.0.0 at $tools\android-sdk or set ANDROID_HOME."
 }
 $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
-if (-not (Test-Path "$sdk\platforms\android-35\android.jar") -or -not (Test-Path "$sdk\build-tools\35.0.0\aapt2.exe")) {
-    throw "Install Android SDK Platform 35 and Build-Tools 35.0.0 in $sdk, then rerun."
+if (-not (Test-Path "$sdk\platforms\android-35\android.jar") -or -not (Test-Path "$sdk\build-tools\36.0.0\aapt2.exe")) {
+    throw "Install Android SDK Platform 35 and Build-Tools 36.0.0 in $sdk, then rerun."
 }
 Write-Host "Using Android SDK: $sdk"
 
-# Locate or bootstrap Gradle 8.9.
-$gradle = "$tools\gradle-8.9\bin\gradle.bat"
+# Locate or bootstrap Gradle 9.9.4.
+$gradle = "$tools\gradle-9.9.4\bin\gradle.bat"
 if (-not (Test-Path $gradle)) {
     $pathGradle = Get-Command gradle.bat -ErrorAction SilentlyContinue
     if ($pathGradle) {
         $gradle = $pathGradle.Source
     } else {
         New-Item -ItemType Directory -Force -Path $tools | Out-Null
-        $archive = "$tools\gradle-8.9-bin.zip"
-        $url = 'https://services.gradle.org/distributions/gradle-8.9-bin.zip'
-        Write-Host 'Downloading Gradle 8.9 from the official distribution service...'
+        $archive = "$tools\gradle-9.9.4-bin.zip"
+        $url = 'https://services.gradle.org/distributions/gradle-9.9.4-bin.zip'
+        Write-Host 'Downloading Gradle 9.9.4 from the official distribution service...'
         $ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
         $checksum = (Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256").Content
