@@ -1,6 +1,6 @@
 # SpotShield Web
 
-**SpotShield Web** (`v3.0.0`, package `com.spotshield.app`) is a standalone, non-root Android APK that runs the official Spotify Web Player (`https://open.spotify.com/`) inside an Android System WebView with an isolated Spicetify-compatible customization runtime, mobile-responsive layout adaptation, live capability auditing, and background media playback tuned for **OnePlus 11 (OxygenOS)**.
+**SpotShield Web** (`v1.0.0`, package `com.spotshield.app`) is a standalone, non-root Android APK that runs the official Spotify Web Player (`https://open.spotify.com/`) inside an Android System WebView with an isolated Spicetify-compatible customization runtime, mobile-responsive layout adaptation, live capability auditing, and background media playback tuned for **Android**.
 
 > No root access, Shizuku, modified `com.spotify.music` APK, or external app switching is required.
 
