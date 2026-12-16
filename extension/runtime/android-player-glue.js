@@ -27,10 +27,12 @@
   // Native WebView messages have no web sender origin. Bind each transfer to
   // the exact player document and a fresh, single-use native challenge.
   let expectedChannel = null;
+  let handshakeTimeout = null;
   window.__spotshieldExpectChannel = token => { expectedChannel = token; };
   window.addEventListener("message", (ev) => {
     if (location.origin !== "https://open.spotify.com" || window !== top) return;
     if (expectedChannel && ev.data === expectedChannel && ev.ports?.[0]) {
+      if (handshakeTimeout) { clearTimeout(handshakeTimeout); handshakeTimeout = null; }
       expectedChannel = null;
       if (bridgePort) try { bridgePort.close(); } catch {}
       bridgePort = ev.ports[0];
@@ -56,11 +58,21 @@
         } catch {}
       };
       bridgePort.start();
+      // Acknowledge successful handshake to native
+      send({ type: "handshakeAck", version: 1 });
       while (pendingMsgs.length) {
         bridgePort.postMessage(pendingMsgs.shift());
       }
     }
   });
+
+  // Periodic bridge health check - re-request channel if bridgePort lost
+  setInterval(() => {
+    if (!bridgePort && expectedChannel === null) {
+      // Signal native to re-init handshake by clearing any stale state
+      window.__spotshieldExpectChannel = token => { expectedChannel = token; };
+    }
+  }, 5000);
 
   window.__spotshieldHost = (json) => {
     try {

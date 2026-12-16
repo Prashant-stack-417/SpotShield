@@ -163,6 +163,23 @@ class PlayerHost private constructor(activity: Activity) {
             setAcceptThirdPartyCookies(web, true)
         }
         web.loadUrl(WebViewPolicy.PLAYER_URL)
+        startBridgeHealthCheck()
+    }
+
+    private fun startBridgeHealthCheck() {
+        main.postDelayed(object : Runnable {
+            override fun run() {
+                // Check if bridge is healthy: playerPort exists and handshake confirmed
+                if (WebViewPolicy.isPlayerUrl(web.url)) {
+                    if (playerPort == null || handshakeInProgress || !handshakeConfirmed) {
+                        Log.w(TAG, "Bridge health check failed: playerPort=${playerPort != null}, handshakeInProgress=$handshakeInProgress, handshakeConfirmed=$handshakeConfirmed. Re-establishing...")
+                        attachWebMessageChannel()
+                    }
+                }
+                // Reschedule
+                main.postDelayed(this, 10_000)
+            }
+        }, 10_000)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -322,14 +339,25 @@ class PlayerHost private constructor(activity: Activity) {
         }
     }
 
+    @Volatile
+    private var handshakeInProgress = false
+    @Volatile
+    private var handshakeConfirmed = false
+    private var handshakeRetryCount = 0
+    private val maxHandshakeRetries = 3
+    private val handshakeTimeoutMs = 3000L
+
     private fun attachWebMessageChannel() {
         if (!WebViewPolicy.isPlayerUrl(web.url)) return
+        if (handshakeInProgress) return
         try {
             playerPort?.close()
             val ports = web.createWebMessageChannel()
             val local = ports[0]
             val remote = ports[1]
             playerPort = local
+            handshakeInProgress = true
+            handshakeConfirmed = false
             local.setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
                 override fun onMessage(port: WebMessagePort, message: WebMessage?) {
                     handleBridgeMessage(message?.data)
@@ -339,12 +367,30 @@ class PlayerHost private constructor(activity: Activity) {
             web.evaluateJavascript("window.__spotshieldExpectChannel?.(" + JSONObject.quote(handshake) + ")") {
                 if (playerPort === local && WebViewPolicy.isPlayerUrl(web.url)) {
                     web.postWebMessage(WebMessage(handshake, arrayOf(remote)), Uri.parse(WebViewPolicy.PLAYER_URL))
+                    // Start timeout to retry handshake if no ack received
+                    main.postDelayed({
+                        if (handshakeInProgress && !handshakeConfirmed) {
+                            handshakeRetryCount++
+                            if (handshakeRetryCount <= maxHandshakeRetries) {
+                                Log.w(TAG, "WebMessageChannel handshake timeout, retry $handshakeRetryCount/$maxHandshakeRetries")
+                                attachWebMessageChannel()
+                            } else {
+                                Log.e(TAG, "WebMessageChannel handshake failed after $maxHandshakeRetries retries")
+                                handshakeInProgress = false
+                                handshakeRetryCount = 0
+                                playerPort?.close()
+                                playerPort = null
+                            }
+                        }
+                    }, handshakeTimeoutMs)
                 } else {
                     remote.close()
+                    handshakeInProgress = false
                 }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to install player WebMessageChannel", e)
+            handshakeInProgress = false
         }
     }
 
@@ -614,6 +660,12 @@ class PlayerHost private constructor(activity: Activity) {
             if (!BridgeSecurityPolicy.isAllowedPlayerMessageType(type)) return
 
             when (type) {
+                "handshakeAck" -> {
+                    handshakeConfirmed = true
+                    handshakeInProgress = false
+                    handshakeRetryCount = 0
+                    Log.i(TAG, "WebMessageChannel handshake confirmed")
+                }
                 "chrome" -> {
                     val visible = msg.optBoolean("spectraButton", false)
                     ui?.setSpotShieldButtonPresent(visible)

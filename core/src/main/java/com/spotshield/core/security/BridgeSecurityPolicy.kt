@@ -18,7 +18,8 @@ object BridgeSecurityPolicy {
         "openDashboard",
         "extensionError",
         "diagnostics",
-        "rpcResult"
+        "rpcResult",
+        "handshakeAck"
     )
 
     val ALLOWED_SANDBOX_MESSAGE_TYPES = setOf(
