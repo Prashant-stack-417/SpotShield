@@ -1,9 +1,7 @@
 package com.spotshield.modules.shuffle
 
-import com.spotshield.modules.ads.AdDetector
-
 /**
- * Audits actual playback order against observed non-ad tracks and optional playlist reference order.
+ * Audits actual playback order against observed tracks and optional playlist reference order.
  * Never infers playback order from UI button state alone.
  */
 class ShuffleOrderVerifier(private val maxHistory: Int = 20) {
@@ -35,12 +33,10 @@ class ShuffleOrderVerifier(private val maxHistory: Int = 20) {
     fun record(
         uri: String,
         label: String,
-        kind: AdDetector.Kind,
         shuffleEnabled: Boolean = false,
         smartShuffleEnabled: Boolean = false,
         contextUri: String = ""
     ) {
-        if (kind != AdDetector.Kind.CONTENT) return
         val cleanKey = uri.trim().ifEmpty { label.trim() }
         if (cleanKey.isEmpty()) return
         if (history.lastOrNull()?.uri == cleanKey) return

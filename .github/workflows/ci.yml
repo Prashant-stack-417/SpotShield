@@ -11,31 +11,6 @@ permissions:
   contents: read
 
 jobs:
-  detector-tests:
-    name: SpotShield Detector Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Install Kotlin compiler
-        shell: bash
-        run: |
-          curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip \
-            --output "$RUNNER_TEMP/kotlin.zip"
-          unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP/spotshield-kotlin"
-          echo "$RUNNER_TEMP/spotshield-kotlin/kotlinc/bin" >> "$GITHUB_PATH"
-      - name: Run detector tests
-        run: |
-          kotlinc modules/src/main/java/com/spotshield/modules/ads/AdDetector.kt tests/AdDetectorTest.kt -include-runtime -d "$RUNNER_TEMP/detector-tests.jar"
-          java -jar "$RUNNER_TEMP/detector-tests.jar"
-
   js-and-security-tests:
     name: SpotShield JS Runtime and Security Scan
     runs-on: ubuntu-latest
@@ -44,7 +19,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Build extension bundle and dashboard assets
@@ -66,7 +41,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Bundle JS assets

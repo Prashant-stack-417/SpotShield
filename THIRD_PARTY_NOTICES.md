@@ -29,7 +29,6 @@ The following repositories were inspected for architecture, edge cases, and comp
 |---|---|---|---|
 | Spicetify CLI | `spicetify/cli` | LGPL-2.1 | Studied `Spicetify` API surface (`Player`, `Platform`, `PopupModal`, `Menu`, `LocalStorage`) and dynamic runtime fetch of `css-map.json` from GitHub. |
 | Spicetify Marketplace | `spicetify/marketplace` | GPL-3.0 / Apache-2.0 / MIT | Consumed public JSON manifests (`resources/blacklist.json`, `resources/snippets.json`) and GitHub topic query conventions over HTTPS. |
-| Hush | `coldMEW/Hush` | GPL-3.0 | Conceptual insights on ad metadata classification, `STREAM_MUSIC` mute ownership guards, and Android 15 background media restrictions. |
 | Melo | `aarush-io/melo` | GPL-3.0 | Conceptual patterns for `ACTION_AUDIO_BECOMING_NOISY`, `AudioDeviceCallback`, and clean monochrome palette inspiration (`Melo Monochrome` built-in preset). |
 | Morphe Patches | `spicetify/morphe-patches` | GPL-3.0 | Architectural comparison confirming native APK bytecode patching cannot be used in a non-root standalone WebView app. |
 

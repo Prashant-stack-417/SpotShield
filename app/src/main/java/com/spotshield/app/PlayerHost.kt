@@ -36,8 +36,6 @@ import com.spotshield.core.authentication.AuthSessionPolicy
 import com.spotshield.core.browser.WebViewPolicy
 import com.spotshield.core.diagnostics.DiagnosticsSnapshot
 import com.spotshield.core.security.BridgeSecurityPolicy
-import com.spotshield.modules.ads.AdDetector
-import com.spotshield.modules.ads.AdMuteCoordinatorLogic
 import com.spotshield.modules.mediasession.PlaybackCapabilities
 import com.spotshield.modules.mediasession.PlaybackCapabilities.ControlStatus
 import com.spotshield.modules.mediasession.PlaybackCapabilities.QueueEntry
@@ -78,19 +76,7 @@ class PlayerHost private constructor(activity: Activity) {
     private var authPopupDialog: Dialog? = null
     private var authPopupWeb: WebView? = null
     private var showedGoogleHelp: Boolean = false
-
-    private val volumeGuard = SpotShieldApp.createVolumeGuard(appContext)
-    private val adMuteCoordinator = AdMuteCoordinatorLogic(
-        volumeGuard,
-        object : AdMuteCoordinatorLogic.WebMuteBridge {
-            override fun setWebViewMuted(muted: Boolean): Boolean {
-                dispatchCommand(if (muted) "mute-web" else "unmute-web")
-                return true
-            }
-        }
-    )
     private val shuffleOrderVerifier = ShuffleOrderVerifier(maxHistory = 20)
-    private var watchdogScheduled = false
 
     private val sandboxStatuses = HashMap<String, JSONObject>()
     private val sandboxHost: ExtensionSandboxHost = ExtensionSandboxHost(
@@ -145,8 +131,6 @@ class PlayerHost private constructor(activity: Activity) {
     @Volatile
     private var hasOpenOverlay: Boolean = false
 
-    private var currentAdKind: AdDetector.Kind = AdDetector.Kind.UNKNOWN
-    private var currentAdReason: String = ""
     private var latestTrack: PlaybackService.Track = PlaybackService.Track()
     private var latestCapabilities = PlaybackCapabilities.evaluate(SessionSnapshot(hasSession = false))
     private var latestQueueState = QueueInspector.QueueState()
@@ -527,14 +511,12 @@ class PlayerHost private constructor(activity: Activity) {
         if (PlaybackService.isPlaying()) {
             contextWrapper.setBaseContext(appContext)
         } else {
-            adMuteCoordinator.restoreAll()
             destroyHost()
         }
     }
 
     private fun destroyHost() {
         dismissAuthPopup()
-        adMuteCoordinator.restoreAll()
         try { playerPort?.close() } catch (_: Exception) {}
         playerPort = null
         sandboxHost.destroy()
@@ -672,7 +654,6 @@ class PlayerHost private constructor(activity: Activity) {
                 }
                 "openDashboard" -> ui?.showDashboard(true)
                 "track" -> handleTrackMessage(msg)
-                "adState" -> handleAdStateMessage(msg)
                 "playbackState" -> handlePlaybackStateMessage(msg)
                 "overlayState" -> {
                     hasOpenOverlay = msg.optBoolean("open", false)
@@ -717,7 +698,6 @@ class PlayerHost private constructor(activity: Activity) {
             album = album,
             artUrl = artUrl,
             playing = playing,
-            inAdMuted = adMuteCoordinator.state.inAdBreak && (adMuteCoordinator.state.webMuted || adMuteCoordinator.state.streamMuted),
             durationMs = durationMs,
             positionMs = positionMs
         )
@@ -743,60 +723,6 @@ class PlayerHost private constructor(activity: Activity) {
                         )
                 )
         )
-    }
-
-    private fun handleAdStateMessage(msg: JSONObject) {
-        val signal = AdDetector.Signal(
-            title = BridgeSecurityPolicy.clipText(msg.optString("title", ""), 200),
-            artist = BridgeSecurityPolicy.clipText(msg.optString("artist", ""), 200),
-            mediaId = BridgeSecurityPolicy.clipText(msg.optString("mediaId", ""), 120),
-            uri = BridgeSecurityPolicy.clipText(msg.optString("uri", ""), 120),
-            explicitAd = msg.optBoolean("explicitAd", false),
-            webItemType = BridgeSecurityPolicy.clipText(msg.optString("webItemType", ""), 32),
-            webProvider = BridgeSecurityPolicy.clipText(msg.optString("webProvider", ""), 32)
-        )
-        val cls = AdDetector.classifyDetailed(signal)
-        currentAdKind = cls.kind
-        currentAdReason = cls.reason
-
-        val cfg = store.readPlaybackConfig()
-        val isPlaying = msg.optBoolean("isPlaying", latestTrack.playing)
-        val muteState = adMuteCoordinator.onEvaluation(
-            mutingEnabled = cfg.adMutingEnabled,
-            streamFallbackEnabled = cfg.streamMuteFallback,
-            isPlaying = isPlaying,
-            kind = cls.kind,
-            nowMs = System.currentTimeMillis()
-        )
-        if (muteState.inAdBreak) {
-            scheduleAdWatchdog(isPlaying)
-        }
-        latestTrack = latestTrack.copy(inAdMuted = muteState.inAdBreak && (muteState.webMuted || muteState.streamMuted))
-        PlaybackService.update(appContext, latestTrack)
-    }
-
-    private fun scheduleAdWatchdog(isPlaying: Boolean) {
-        if (watchdogScheduled) return
-        watchdogScheduled = true
-        main.postDelayed({
-            watchdogScheduled = false
-            val st = adMuteCoordinator.state
-            if (!st.inAdBreak) return@postDelayed
-            val cfg = store.readPlaybackConfig()
-            val updated = adMuteCoordinator.onEvaluation(
-                mutingEnabled = cfg.adMutingEnabled,
-                streamFallbackEnabled = cfg.streamMuteFallback,
-                isPlaying = isPlaying,
-                kind = currentAdKind,
-                nowMs = System.currentTimeMillis()
-            )
-            if (updated.inAdBreak && (updated.webMuted || updated.streamMuted)) {
-                scheduleAdWatchdog(isPlaying)
-            } else {
-                latestTrack = latestTrack.copy(inAdMuted = false)
-                PlaybackService.update(appContext, latestTrack)
-            }
-        }, 2_000L)
     }
 
     private fun handlePlaybackStateMessage(msg: JSONObject) {
@@ -837,7 +763,6 @@ class PlayerHost private constructor(activity: Activity) {
         shuffleOrderVerifier.record(
             uri = uri,
             label = title,
-            kind = currentAdKind,
             shuffleEnabled = latestShuffleEnabled,
             smartShuffleEnabled = latestSmartShuffleEnabled,
             contextUri = contextUri
@@ -864,7 +789,6 @@ class PlayerHost private constructor(activity: Activity) {
             SessionSnapshot(
                 hasSession = hasSession,
                 isPlaying = isPlaying,
-                detectionKind = currentAdKind,
                 shuffleEnabled = latestShuffleEnabled,
                 smartShuffleEnabled = latestSmartShuffleEnabled,
                 repeatMode = latestRepeatMode,
@@ -874,7 +798,6 @@ class PlayerHost private constructor(activity: Activity) {
         )
         latestQueueState = QueueInspector.evaluate(
             hasSession = hasSession,
-            inAd = currentAdKind == AdDetector.Kind.AD,
             entries = queueEntries,
             disallowInsertReasons = latestRestrictions.disallowInsertQueueReasons,
             disallowViewReasons = latestRestrictions.disallowViewQueueReasons
@@ -882,8 +805,6 @@ class PlayerHost private constructor(activity: Activity) {
     }
 
     fun buildPlaybackAuditJson(): JSONObject {
-        val cfg = store.readPlaybackConfig()
-        val mute = adMuteCoordinator.state
         val observedArr = JSONArray()
         for (t in shuffleOrderVerifier.snapshot()) {
             observedArr.put(
@@ -911,13 +832,6 @@ class PlayerHost private constructor(activity: Activity) {
             .put("repeatMode", latestRepeatMode)
             .put("orderPattern", shuffleOrderVerifier.summarizePattern().name)
             .put("observedTracks", observedArr)
-            .put("adKind", currentAdKind.name)
-            .put("adReason", currentAdReason)
-            .put("adMutingEnabled", cfg.adMutingEnabled)
-            .put("streamMuteFallback", cfg.streamMuteFallback)
-            .put("webMuted", mute.webMuted)
-            .put("streamMuted", mute.streamMuted)
-            .put("adsDetectedCount", mute.adsDetectedCount)
             .put("queue", queueArr)
             .put("queueReadStatus", latestQueueState.canRead.name)
             .put("queueAddStatus", latestQueueState.canAdd.name)
@@ -968,7 +882,6 @@ class PlayerHost private constructor(activity: Activity) {
             enabledExtensionsCount = loadedCount,
             crashedExtensionsCount = crashedCount,
             cssMapEntries = diag.optInt("cssMapEntries", 0),
-            adsDetectedCount = adMuteCoordinator.state.adsDetectedCount,
             lastError = lastExtensionError
         )
         val extra = buildString {

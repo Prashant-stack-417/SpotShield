@@ -18,19 +18,16 @@ object RepeatController {
     enum class RepeatCapability {
         SUPPORTED,
         CONTEXT_ONLY,
-        BLOCKED_DURING_AD,
         PREMIUM_RESTRICTED,
         UNAVAILABLE
     }
 
     fun evaluateCapability(
         hasSession: Boolean,
-        inAd: Boolean,
         canRepeatContext: Boolean,
         canRepeatTrack: Boolean
     ): RepeatCapability = when {
         !hasSession -> RepeatCapability.UNAVAILABLE
-        inAd -> RepeatCapability.BLOCKED_DURING_AD
         canRepeatContext && canRepeatTrack -> RepeatCapability.SUPPORTED
         canRepeatContext -> RepeatCapability.CONTEXT_ONLY
         else -> RepeatCapability.PREMIUM_RESTRICTED

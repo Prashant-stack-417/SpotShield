@@ -1,6 +1,6 @@
 # SpotShield Web Architecture
 
-SpotShield Web integrates the official Spotify Web Player inside a hardened Android `WebView` with a Spicetify-compatible customization runtime, read/audit playback verification, two-tier ad muting, and an isolated local configuration dashboard.
+SpotShield Web integrates the official Spotify Web Player inside a hardened Android `WebView` with a Spicetify-compatible customization runtime, read/audit playback verification, and an isolated local configuration dashboard.
 
 ## Repository Layout
 
@@ -14,13 +14,12 @@ SpotShield/
 │       ├── authentication/      # AuthSessionPolicy (account tier classification + secret redaction)
 │       ├── security/            # BridgeSecurityPolicy + ExtensionRiskScanner
 │       └── diagnostics/         # DiagnosticsSnapshot formatter
-├── modules/                     # Pure-Kotlin playback, shuffle audit, ad detection, and mute coordination
+├── modules/                     # Pure-Kotlin playback, shuffle audit, and capability evaluation
 │   └── src/main/java/com/spotshield/modules/
-│       ├── ads/                 # AdDetector, VolumeGuardLogic, AdMuteCoordinatorLogic
 │       ├── shuffle/             # ShuffleOrderVerifier (compares real played tracks vs playlist order)
 │       ├── repeat/              # RepeatController
 │       ├── queue/               # QueueInspector (read-only live Spotify queue audit)
-│       └── mediasession/        # PlaybackCapabilities (WebRestrictions + MediaSession evaluation)
+│       └── mediasession/        # PlaybackCapabilities (WebRestrictions evaluation)
 ├── extension/                   # JavaScript runtime, Spicetify API shim, themes, and Dashboard UI
 │   ├── themes/                  # core-colors.js (presets, color.ini parser, payload compiler) + mobile-responsive.css
 │   ├── compatibility/           # classmatch.js (MIT) + spicetify-api.js (Spicetify compat + permission proxy)
@@ -30,7 +29,7 @@ SpotShield/
 ├── scripts/
 │   ├── build-bundle.mjs         # Zero-dependency Node bundler + PNG mipmap launcher icon generator
 │   └── security-scan.mjs        # Static security & hygiene scanner
-├── tests/                       # Standalone kotlinc detector suite + Node.js JS/extension compat tests
+├── tests/                       # Node.js JS/extension compatibility tests
 └── docs/                        # Feature compatibility matrix, device verification checklist, build & install guides
 ```
 
@@ -42,6 +41,3 @@ SpotShield/
 2. **Isolated Local Dashboard (`appassets.androidplatform.net`)**:
    - Served solely from bundled Android assets; never touches remote HTML.
    - Exposes `SpotShieldNative` to store settings atomically in `filesDir/spotshield.json`, dispatch verified commands to the player, read live capabilities/diagnostics, and export backups to Downloads.
-3. **Two-Tier Advertisement Muting**:
-   - **Primary**: In-page muting of `<audio>` / `<video>` elements and `PlaybackAPI` (`0` during ads, restored on music resume).
-   - **Fallback**: Android `AudioManager.STREAM_MUSIC` guard (`VolumeGuardLogic`) with manual volume-change preservation and a 180-second safety watchdog.

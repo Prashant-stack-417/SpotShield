@@ -120,7 +120,6 @@ class CoreSecurityAndBrowserTest {
             enabledExtensionsCount = 1,
             crashedExtensionsCount = 0,
             cssMapEntries = 1400,
-            adsDetectedCount = 2,
             lastError = ""
         ).formatSummary()
         assertTrue(diag.contains("SpotShield Web 3.0.0"))

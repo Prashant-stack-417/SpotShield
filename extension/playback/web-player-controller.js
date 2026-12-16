@@ -1,5 +1,5 @@
 /*
- * SpotShield Web — Playback Verification & Ad Muting Controller
+ * SpotShield Web — Playback Verification Controller
  * Runs inside open.spotify.com as first-party telemetry & real-control verifier.
  * Never fabricates queues or UI-only shuffle/repeat toggles; reports real Spotify
  * restrictions and server-confirmed state transitions back to Android :modules.
@@ -7,56 +7,7 @@
 (function (root) {
   "use strict";
 
-  const EXACT_AD_LABELS = new Set([
-    "advertisement", "advertisements", "spotify advertisement", "spotify ad",
-    "advertising", "publicidad", "publicité", "werbung", "pubblicità",
-    "reklam", "विज्ञापन", "જાહેરાત", "anuncio", "anúncio", "advertentie",
-    "reklama", "mainos", "annonse", "annons", "iklan", "quảng cáo",
-    "реклама", "広告", "광고", "广告", "廣告", "إعلان", "פרסומת", "โฆษณา",
-  ]);
-  const MULTI_AD_RE = /^(?:advertisement|spotify advertisement|spotify ad|publicidad|werbung|publicité|pubblicità|reklam|विज्ञापन|જાહેરાત)\s*(?:[·•\-|:(\s]+\s*(?:ad\s*)?\d+\s*(?:of|\/)\s*\d+\)?)$/i;
-
   function normStr(v) { return String(v || "").trim(); }
-  function lowerStr(v) { return normStr(v).toLowerCase(); }
-
-  function classifyAdSignals(state, domInfo) {
-    const it = (state && state.item) || {};
-    const md = it.metadata || {};
-    const dom = domInfo || {};
-    const uri = lowerStr(it.uri || dom.uri);
-    const mediaId = lowerStr(it.uid || dom.mediaId || uri);
-    const webItemType = lowerStr(it.type);
-    const webProvider = lowerStr(it.provider);
-    const explicitAd = !!(md.is_advertisement || md.isAdvertisement || dom.explicitAd || dom.adBannerVisible);
-    const title = normStr(md.title || it.name || dom.title);
-    const artist = normStr(md.artist_name || (Array.isArray(it.artists) ? it.artists.map((a) => a && a.name).filter(Boolean).join(", ") : "") || dom.artist);
-
-    if (explicitAd) {
-      return { kind: "AD", reason: "Explicit ad metadata or DOM banner", explicitAd: true, webItemType, webProvider, uri, mediaId, title, artist };
-    }
-    if (webItemType === "ad" || webProvider === "ad") {
-      return { kind: "AD", reason: "Web player ad item type/provider", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
-    }
-    if (uri.startsWith("spotify:ad:") || uri.startsWith("spotify:advertisement:") || mediaId.startsWith("spotify:ad:") || mediaId.startsWith("spotify:advertisement:")) {
-      return { kind: "AD", reason: "Spotify ad URI", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
-    }
-    if (uri.startsWith("spotify:track:") || uri.startsWith("spotify:episode:") || mediaId.startsWith("spotify:track:") || mediaId.startsWith("spotify:episode:")) {
-      return { kind: "CONTENT", reason: "Track or episode URI", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
-    }
-    const lt = lowerStr(title);
-    const la = lowerStr(artist);
-    if (EXACT_AD_LABELS.has(lt) || MULTI_AD_RE.test(lt)) {
-      return { kind: "AD", reason: "Exact or multi-ad label in title", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
-    }
-    if (!lt && EXACT_AD_LABELS.has(la)) {
-      return { kind: "AD", reason: "Exact ad label in artist with empty title", explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist };
-    }
-    return {
-      kind: lt ? "CONTENT" : "UNKNOWN",
-      reason: lt ? "Non-empty track title" : "Empty metadata",
-      explicitAd: false, webItemType, webProvider, uri, mediaId, title, artist,
-    };
-  }
 
   function arr(v) { return Array.isArray(v) ? v.map(String) : []; }
 
@@ -111,42 +62,6 @@
     const getPlatform = typeof opts?.getPlatform === "function" ? opts.getPlatform : () => (root.Spicetify && root.Spicetify.Platform);
     const getPlayer = typeof opts?.getPlayer === "function" ? opts.getPlayer : () => (root.Spicetify && root.Spicetify.Player);
     const send = typeof opts?.send === "function" ? opts.send : () => {};
-    let savedMuteVolume = null;
-    let webMuted = false;
-
-    function applyWebMute(muted) {
-      const targetMute = !!muted;
-      let handled = false;
-      try {
-        if (typeof document !== "undefined") {
-          for (const m of document.querySelectorAll("audio, video")) {
-            m.muted = targetMute;
-            handled = true;
-          }
-        }
-      } catch {}
-      try {
-        const pb = getPlatform()?.PlaybackAPI;
-        if (pb && typeof pb.setVolume === "function") {
-          if (targetMute && !webMuted) {
-            savedMuteVolume = typeof pb._volume === "number" ? pb._volume : 1;
-            pb.setVolume(0);
-          } else if (!targetMute && webMuted && savedMuteVolume != null) {
-            pb.setVolume(savedMuteVolume);
-            savedMuteVolume = null;
-          }
-          handled = true;
-        }
-      } catch {}
-      webMuted = targetMute;
-      return handled;
-    }
-
-    function readDomAdHints() {
-      if (typeof document === "undefined") return {};
-      const adNode = document.querySelector('[data-testid="ad-info"], [data-testid="ad-link"]');
-      return { adBannerVisible: !!adNode };
-    }
 
     async function collectSnapshot() {
       const P = getPlayer();
@@ -157,13 +72,17 @@
         try { rawState = playerApi.getState(); } catch {}
       }
       const s = rawState || (P && P.data) || {};
-      const ad = classifyAdSignals(s, readDomAdHints());
+      const it = s.item || {};
+      const md = it.metadata || {};
+      const uri = normStr(it.uri);
+      const title = normStr(md.title || it.name);
       const rest = extractRestrictions(s);
       const queue = await readQueueEntries(playerApi, s);
       return {
         hasSession: !!(s && (s.item || !s.isPaused || playerApi)),
         isPlaying: !!(s && !s.isPaused),
-        ad,
+        uri,
+        title,
         restrictions: rest,
         queue,
       };
@@ -267,9 +186,6 @@
 
     async function addToQueueVerified(uri) {
       const snap = await collectSnapshot();
-      if (snap.ad.kind === "AD") {
-        return { ok: false, status: "BLOCKED_DURING_AD", reason: "Queue edits blocked during ad break" };
-      }
       if (snap.restrictions.disallowInsertQueueReasons.length) {
         return { ok: false, status: "PREMIUM_RESTRICTED", reason: snap.restrictions.disallowInsertQueueReasons.join(", ") };
       }
@@ -285,25 +201,11 @@
       const snap = await collectSnapshot();
       const playlistOrder = snap.restrictions.contextUri ? await capturePlaylistReference(snap.restrictions.contextUri) : [];
       send({
-        type: "adState",
-        kind: snap.ad.kind,
-        isPlaying: snap.isPlaying,
-        explicitAd: snap.ad.explicitAd,
-        webItemType: snap.ad.webItemType,
-        webProvider: snap.ad.webProvider,
-        uri: snap.ad.uri,
-        mediaId: snap.ad.mediaId,
-        title: snap.ad.title,
-        artist: snap.ad.artist,
-        reason: snap.ad.reason,
-      });
-      send({
         type: "playbackState",
         hasSession: snap.hasSession,
         isPlaying: snap.isPlaying,
-        uri: snap.ad.uri,
-        title: snap.ad.title,
-        kind: snap.ad.kind,
+        uri: snap.uri,
+        title: snap.title,
         restrictions: snap.restrictions,
         queue: snap.queue,
         playlistOrder,
@@ -312,7 +214,6 @@
     }
 
     return {
-      classifyAdSignals,
       extractRestrictions,
       readQueueEntries,
       collectSnapshot,
@@ -320,13 +221,11 @@
       setShuffleVerified,
       setRepeatVerified,
       addToQueueVerified,
-      applyWebMute,
       publishTelemetry,
     };
   }
 
   const exported = {
-    classifyAdSignals,
     extractRestrictions,
     readQueueEntries,
     createWebPlayerController,

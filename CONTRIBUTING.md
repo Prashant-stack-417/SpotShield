@@ -6,13 +6,13 @@ Thank you for helping improve SpotShield Web! Please follow these architectural,
 
 - Feature and bugfix pull requests must target `Development`.
 - Releases merge cleanly from `Development` into `main`.
-- All required GitHub Actions status checks (`SpotShield Detector Tests`, `SpotShield JS Runtime and Security Scan`, `SpotShield Android Build and Lint`) must pass before merging.
+- All required GitHub Actions status checks (`SpotShield JS Runtime and Security Scan`, `SpotShield Android Build and Lint`) must pass before merging.
 
 ## Engineering & Integrity Rules
 
 1. **Preserve Authentic Spotify Playback**:
    - Do not fake shuffle, repeat, or queue controls with an independent local player queue.
-   - Surface Spotify Web Player `restrictions` honestly (`SUPPORTED`, `BLOCKED_DURING_AD`, `PREMIUM_RESTRICTED`, `UNSUPPORTED_BY_SESSION`, `NO_ACTIVE_SESSION`).
+   - Surface Spotify Web Player `restrictions` honestly (`SUPPORTED`, `PREMIUM_RESTRICTED`, `UNSUPPORTED_BY_SESSION`, `NO_ACTIVE_SESSION`).
 2. **Security Boundaries**:
    - Never disable TLS/SSL certificate validation or permit `usesCleartextTraffic="true"`.
    - Never expose authentication tokens, Spotify cookies (`sp_dc`, `sp_key`), GitHub tokens, or privileged Android APIs to `open.spotify.com` or Spicetify extensions.

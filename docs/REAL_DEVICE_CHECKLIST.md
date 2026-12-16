@@ -39,13 +39,7 @@
 - [ ] Cycle Repeat (`OFF` -> `ALL` -> `ONE` -> `OFF`) via Web Player or Dashboard and confirm actual track/context repetition matches.
 - [ ] Open Dashboard -> **Live Spotify Queue** and verify upcoming tracks display accurately; confirm queue reordering/editing accurately reflects `PREMIUM_RESTRICTED` on Spotify Free if Spotify blocks mutation.
 
-## 5. Advertisement Detection & Two-Tier Muting
-- [ ] Play until a Spotify Free audio advertisement break occurs.
-- [ ] Verify Dashboard **Now Playing & Ad Shield** transitions to `[AD]` and increments `ads muted` counter.
-- [ ] Confirm audio output silences immediately via primary WebView muting (`webMuted=true`) or OS `STREAM_MUSIC` fallback (`streamMuted=true`).
-- [ ] Confirm notification title displays `Advertisement · Muted`.
-- [ ] Confirm audio restores cleanly to exact prior volume immediately when the next song begins (or within 180s watchdog limit).
-- [ ] Manually adjust physical hardware volume keys *during* an ad; confirm SpotShield respects the user's manual volume override when music resumes.
+## 5. Visual Upgrade Banner Hiding
 - [ ] Toggle visual banner hiding ON/OFF in Settings and confirm non-audio upgrade banners stay hidden without hiding real player controls.
 
 ## 6. Background Playback, Lock-Screen & Bluetooth Controls (OnePlus 11)

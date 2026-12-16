@@ -18,7 +18,6 @@ object QueueInspector {
 
     fun evaluate(
         hasSession: Boolean,
-        inAd: Boolean,
         entries: List<QueueEntry>,
         disallowInsertReasons: List<String>,
         disallowViewReasons: List<String>
@@ -31,10 +30,10 @@ object QueueInspector {
         } else {
             ControlStatus.UNSUPPORTED_BY_SESSION
         }
-        val addable = when {
-            inAd -> ControlStatus.BLOCKED_DURING_AD
-            disallowInsertReasons.isEmpty() -> ControlStatus.SUPPORTED
-            else -> ControlStatus.PREMIUM_RESTRICTED
+        val addable = if (disallowInsertReasons.isEmpty()) {
+            ControlStatus.SUPPORTED
+        } else {
+            ControlStatus.PREMIUM_RESTRICTED
         }
         val reason = (disallowViewReasons + disallowInsertReasons).distinct().joinToString(", ")
         return QueueState(

@@ -383,13 +383,7 @@ test("ExtensionSandbox isolates cookies, native bridges, auth tokens, eval, and 
   assert.ok(sent.some((m) => m.type === "rpc" && m.op === "player.next"));
 });
 
-test("PlaybackController honestly verifies Spotify Free shuffle, repeat, queue restrictions, and ad muting", async () => {
-  const prevDoc = globalThis.document;
-  const media = { muted: false };
-  globalThis.document = {
-    querySelector: () => null,
-    querySelectorAll: (sel) => (sel === "audio, video" ? [media] : []),
-  };
+test("PlaybackController honestly verifies Spotify Free shuffle, repeat, and queue restrictions", async () => {
   try {
     let shuffleCalls = 0;
     let state = {
@@ -406,7 +400,6 @@ test("PlaybackController honestly verifies Spotify Free shuffle, repeat, queue r
       },
       nextTracks: [{ uri: "spotify:track:2", name: "Up Next", artists: [{ name: "Artist 2" }] }],
     };
-    let vol = 0.8;
     const playerApi = {
       getState: () => state,
       setShuffle: (b) => { shuffleCalls++; state.shuffle = b; },
@@ -415,13 +408,9 @@ test("PlaybackController honestly verifies Spotify Free shuffle, repeat, queue r
       addToQueue: async () => { throw new Error("Should not call when restricted"); },
     };
     const ctrl = Controller.createWebPlayerController({
-      getPlatform: () => ({ PlayerAPI: playerApi, PlaybackAPI: { _volume: vol, setVolume: (v) => { vol = v; } } }),
+      getPlatform: () => ({ PlayerAPI: playerApi }),
       getPlayer: () => ({}),
     });
-
-    // Ad classification checks
-    assert.equal(ctrl.classifyAdSignals({ item: { uri: "spotify:ad:99", type: "ad", metadata: { is_advertisement: true } } }).kind, "AD");
-    assert.equal(ctrl.classifyAdSignals(state).kind, "CONTENT");
 
     // Shuffle OFF blocked on Free tier -> must report PREMIUM_RESTRICTED and NOT call setShuffle
     const resShuffle = await ctrl.setShuffleVerified(false, 0);
@@ -444,17 +433,7 @@ test("PlaybackController honestly verifies Spotify Free shuffle, repeat, queue r
     const qAdd = await ctrl.addToQueueVerified("spotify:track:3");
     assert.equal(qAdd.ok, false);
     assert.equal(qAdd.status, "PREMIUM_RESTRICTED");
-
-    // Ad Mute & Restore mutes media + PlaybackAPI and restores volume cleanly
-    assert.equal(ctrl.applyWebMute(true), true);
-    assert.equal(media.muted, true);
-    assert.equal(vol, 0);
-    assert.equal(ctrl.applyWebMute(false), true);
-    assert.equal(media.muted, false);
-    assert.equal(vol, 0.8);
-  } finally {
-    globalThis.document = prevDoc;
-  }
+  } finally {}
 });
 
 test("SpotShieldMobileUI manages Library tab, track menu, Queue sheet, capability-gated Now Playing, and Back stack", async () => {

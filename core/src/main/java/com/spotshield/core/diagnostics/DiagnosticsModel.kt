@@ -19,7 +19,6 @@ data class DiagnosticsSnapshot(
     val enabledExtensionsCount: Int,
     val crashedExtensionsCount: Int,
     val cssMapEntries: Int,
-    val adsDetectedCount: Int,
     val lastError: String
 ) {
     fun formatSummary(): String = AuthSessionPolicy.redactSensitiveText(
@@ -30,7 +29,6 @@ data class DiagnosticsSnapshot(
             appendLine("Runtime Hooks: React=$reactDetected, Platform=$platformDetected, PlayerAPI=$playerApiReady")
             appendLine("Theme: ${activeTheme.ifBlank { "Stock Spotify" }} | CSS Map entries: $cssMapEntries")
             appendLine("Extensions: $enabledExtensionsCount enabled, $crashedExtensionsCount crashed")
-            appendLine("Ads detected/muted: $adsDetectedCount")
             if (lastError.isNotBlank()) appendLine("Last error: $lastError")
         }.trim()
     )

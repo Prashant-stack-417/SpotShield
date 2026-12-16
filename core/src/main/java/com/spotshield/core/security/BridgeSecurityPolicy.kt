@@ -12,7 +12,6 @@ object BridgeSecurityPolicy {
     val ALLOWED_PLAYER_BRIDGE_TYPES = setOf(
         "track",
         "playbackState",
-        "adState",
         "overlayState",
         "chrome",
         "openDashboard",

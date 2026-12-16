@@ -143,8 +143,6 @@
     creations: [],
     favorites: [],
     playback: {
-      adMutingEnabled: true,
-      streamMuteFallback: false,
       hideUpgradeBanners: true,
       backgroundPlayback: true,
       pauseOnNoisyAudio: true,

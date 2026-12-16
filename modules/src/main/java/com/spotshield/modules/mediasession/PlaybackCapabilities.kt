@@ -1,7 +1,5 @@
 package com.spotshield.modules.mediasession
 
-import com.spotshield.modules.ads.AdDetector
-
 /**
  * Evaluates playback capabilities honestly from Spotify Web Player `PlayerAPI` restrictions
  * without faking restricted controls.
@@ -10,7 +8,6 @@ object PlaybackCapabilities {
 
     enum class ControlStatus {
         SUPPORTED,
-        BLOCKED_DURING_AD,
         PREMIUM_RESTRICTED,
         UNSUPPORTED_BY_SESSION,
         NO_ACTIVE_SESSION
@@ -38,7 +35,6 @@ object PlaybackCapabilities {
     data class SessionSnapshot(
         val hasSession: Boolean = false,
         val isPlaying: Boolean = false,
-        val detectionKind: AdDetector.Kind = AdDetector.Kind.UNKNOWN,
         val shuffleEnabled: Boolean = false,
         val smartShuffleEnabled: Boolean = false,
         val repeatMode: Int = 0,
@@ -73,16 +69,15 @@ object PlaybackCapabilities {
             )
         }
 
-        val inAd = snapshot.detectionKind == AdDetector.Kind.AD
         val wr = snapshot.webRestrictions
             ?: return CapabilityReport(
                 playPause = ControlStatus.SUPPORTED,
-                skipNext = if (inAd) ControlStatus.BLOCKED_DURING_AD else ControlStatus.UNSUPPORTED_BY_SESSION,
-                skipPrevious = if (inAd) ControlStatus.BLOCKED_DURING_AD else ControlStatus.UNSUPPORTED_BY_SESSION,
-                shuffleControl = if (inAd) ControlStatus.BLOCKED_DURING_AD else ControlStatus.UNSUPPORTED_BY_SESSION,
-                repeatControl = if (inAd) ControlStatus.BLOCKED_DURING_AD else ControlStatus.UNSUPPORTED_BY_SESSION,
+                skipNext = ControlStatus.UNSUPPORTED_BY_SESSION,
+                skipPrevious = ControlStatus.UNSUPPORTED_BY_SESSION,
+                shuffleControl = ControlStatus.UNSUPPORTED_BY_SESSION,
+                repeatControl = ControlStatus.UNSUPPORTED_BY_SESSION,
                 queueRead = if (snapshot.queueItems.isNotEmpty()) ControlStatus.SUPPORTED else ControlStatus.UNSUPPORTED_BY_SESSION,
-                queueJump = if (inAd) ControlStatus.BLOCKED_DURING_AD else ControlStatus.PREMIUM_RESTRICTED,
+                queueJump = ControlStatus.PREMIUM_RESTRICTED,
                 queueReorderOrEdit = ControlStatus.PREMIUM_RESTRICTED,
                 sequentialPlayback = ControlStatus.UNSUPPORTED_BY_SESSION
             )
@@ -94,12 +89,12 @@ object PlaybackCapabilities {
         val qReadOk = wr.disallowViewQueueReasons.isEmpty() && snapshot.queueItems.isNotEmpty()
         return CapabilityReport(
             playPause = ControlStatus.SUPPORTED,
-            skipNext = if (inAd && !nextOk) ControlStatus.BLOCKED_DURING_AD else if (nextOk) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED,
-            skipPrevious = if (inAd && !prevOk) ControlStatus.BLOCKED_DURING_AD else if (prevOk) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED,
-            shuffleControl = if (inAd) ControlStatus.BLOCKED_DURING_AD else if (shuffleOk) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED,
-            repeatControl = if (inAd) ControlStatus.BLOCKED_DURING_AD else if (repeatOk) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED,
+            skipNext = if (nextOk) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED,
+            skipPrevious = if (prevOk) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED,
+            shuffleControl = if (shuffleOk) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED,
+            repeatControl = if (repeatOk) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED,
             queueRead = if (qReadOk) ControlStatus.SUPPORTED else if (wr.disallowViewQueueReasons.isNotEmpty()) ControlStatus.PREMIUM_RESTRICTED else ControlStatus.UNSUPPORTED_BY_SESSION,
-            queueJump = if (inAd) ControlStatus.BLOCKED_DURING_AD else ControlStatus.PREMIUM_RESTRICTED,
+            queueJump = ControlStatus.PREMIUM_RESTRICTED,
             queueReorderOrEdit = if (wr.disallowInsertQueueReasons.isEmpty()) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED,
             sequentialPlayback = if (shuffleOk && !snapshot.smartShuffleEnabled) ControlStatus.SUPPORTED else ControlStatus.PREMIUM_RESTRICTED
         )

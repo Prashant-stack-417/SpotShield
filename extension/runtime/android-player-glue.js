@@ -94,7 +94,6 @@
     : null;
 
   let lastTrackKey = "";
-  let lastAdKey = "";
   let lastPlaybackKey = "";
   let lastDiagKey = "";
   let lastButton = null;
@@ -103,13 +102,6 @@
 
   function sendPlaybackDelta(obj) {
     if (!obj || typeof obj !== "object") return;
-    if (obj.type === "adState") {
-      const aKey = [obj.kind, obj.isPlaying, obj.uri, obj.title, obj.explicitAd].join("\u0001");
-      if (aKey === lastAdKey) return;
-      lastAdKey = aKey;
-      send(obj);
-      return;
-    }
     if (obj.type === "playbackState") {
       const payload = lastControlResult ? Object.assign({ lastControlResult }, obj) : obj;
       const pKey = JSON.stringify(payload);
@@ -140,14 +132,6 @@
       if (action === "cmd-viewport-sync") {
         const isMob = window.__spotshield?.isMobileLayout?.() !== false;
         window.__spotshield?.mobileUI?.sync?.(isMob);
-        return;
-      }
-      if (action === "mute-web") {
-        controller?.applyWebMute?.(true);
-        return;
-      }
-      if (action === "unmute-web") {
-        controller?.applyWebMute?.(false);
         return;
       }
       if (action === "cmd-refresh-playback") {

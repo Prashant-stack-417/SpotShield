@@ -1,6 +1,6 @@
 # SpotShield Web
 
-**SpotShield Web** is a standalone, non-root Android APK that runs the official Spotify Web Player (`https://open.spotify.com/`) inside a security-hardened Android System WebView with an integrated Spicetify-compatible customization engine, honest Spotify Free playback/shuffle verification, two-tier advertisement muting, and background media playback tailored for **OnePlus 11 (OxygenOS)**.
+**SpotShield Web** is a standalone, non-root Android APK that runs the official Spotify Web Player (`https://open.spotify.com/`) inside a security-hardened Android System WebView with an integrated Spicetify-compatible customization engine, honest Spotify Free playback/shuffle verification, and background media playback tailored for **OnePlus 11 (OxygenOS)**.
 
 > No root access, Shizuku, modified native `com.spotify.music` APK, or external companion app switching is required.
 
@@ -15,9 +15,7 @@
   - Enforces **explicit user consent**, **static risk scanning**, **crash isolation**, **Safe Mode recovery**, and strict isolation blocking `AuthorizationAPI`, `Session`, tokens, and cookies from third-party scripts.
 - **Verified Shuffle, Repeat & Queue Auditing**:
   - Reads Spotify's real `PlayerAPI` capability restrictions (`disallowTogglingShuffleReasons`, etc.) instead of faking unsupported controls.
-  - Compares played non-ad track URIs against playlist order (`ShuffleOrderVerifier`) and exposes Smart Shuffle disabling + read-only queue inspection (`QueueInspector`).
-- **Two-Tier Advertisement Protection**:
-  - Detects web player ad signals cleanly (`AdDetector`) and mutes in-page `<audio>`/`<video>` + `PlaybackAPI` automatically, with an optional `AudioManager.STREAM_MUSIC` `VolumeGuard` fallback + manual volume override protection + 180s failsafe watchdog.
+  - Compares played track URIs against playlist order (`ShuffleOrderVerifier`) and exposes Smart Shuffle disabling + read-only queue inspection (`QueueInspector`).
 - **Background Playback & OxygenOS Controls**:
   - Runs as a `mediaPlayback` foreground service (`PlaybackService`) with lock-screen & Bluetooth AVRCP `MediaSession` controls, public `AudioManager` focus handling, noisy disconnect auto-pause, headphone reconnect resumption, and a OnePlus Battery Optimization (`App Info`) shortcut.
 

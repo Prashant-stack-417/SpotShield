@@ -22,19 +22,17 @@ class SpotShieldIntegrationUnitTest {
             WebViewPolicy.resolveUserAgent(WebViewPolicy.UserAgentMode.DESKTOP_VIEW, "Chrome/131.0.6778.39")
         )
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("track"))
-        assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("adState"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("overlayState"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("rpcResult"))
         assertTrue(BridgeSecurityPolicy.isAllowedPlayerMessageType("openDashboard"))
         assertTrue(BridgeSecurityPolicy.isPermittedRpc("player.setShuffle", setOf("playback")))
         assertFalse(BridgeSecurityPolicy.isPermittedRpc("player.setShuffle", setOf("interface")))
 
-        val mutedAdTrack = PlaybackService.Track(
-            title = "Advertisement",
-            inAdMuted = true,
+        val track = PlaybackService.Track(
+            title = "Test Track",
             playing = true
         )
-        assertTrue(mutedAdTrack.inAdMuted)
+        assertTrue(track.playing)
 
         val diag = DiagnosticsSnapshot(
             appVersion = "3.0.0",
@@ -50,7 +48,6 @@ class SpotShieldIntegrationUnitTest {
             enabledExtensionsCount = 0,
             crashedExtensionsCount = 0,
             cssMapEntries = 100,
-            adsDetectedCount = 0,
             lastError = ""
         ).formatSummary()
 

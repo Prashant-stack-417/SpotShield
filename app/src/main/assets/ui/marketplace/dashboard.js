@@ -697,7 +697,6 @@
       const lines = [
         `Session active: ${!!a.hasSession} | Shuffle: ${a.shuffleEnabled ? "ON" : "OFF"}${a.smartShuffleEnabled ? " (Smart)" : ""} | Repeat: ${["OFF", "ALL", "ONE"][a.repeatMode] || "OFF"}`,
         `Order verification: ${a.orderPattern || "INSUFFICIENT_DATA"} (${(a.observedTracks || []).length} observed tracks)`,
-        `Ad state: ${a.adKind || "UNKNOWN"} (muted=${!!(a.webMuted || a.streamMuted)}, count=${a.adsDetectedCount || 0})`,
         `Capabilities -> Shuffle: ${caps.shuffleControl || "UNKNOWN"} | Sequential: ${caps.sequentialPlayback || "UNKNOWN"} | Repeat: ${caps.repeatControl || "UNKNOWN"}`,
         `Queue -> Read: ${a.queueReadStatus || "UNKNOWN"} | Add: ${a.queueAddStatus || "UNKNOWN"} | Reorder: ${a.queueReorderStatus || "PREMIUM_RESTRICTED"}${a.queueRestrictionReason ? ` (${a.queueRestrictionReason})` : ""}`,
       ];
