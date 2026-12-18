@@ -9,8 +9,8 @@ progress:
   total_phases: 10
   completed_phases: 0
   total_plans: 6
-  completed_plans: 4
-  percent: 67
+  completed_plans: 5
+  percent: 83
 current_phase_name: dashboard-ui-settings
 ---
 
