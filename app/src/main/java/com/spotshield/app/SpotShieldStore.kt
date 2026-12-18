@@ -120,6 +120,55 @@ class SpotShieldStore private constructor(context: Context) {
         }
     }
 
+    // Theme and color scheme methods
+    fun setTheme(themeId: String) {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: JSONObject()
+            state.put("theme", themeId)
+            root.put("state", state)
+            persist()
+        }
+    }
+
+    fun getTheme(): String? {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: return null
+            return state.optString("theme", null)
+        }
+    }
+
+    fun setColorScheme(scheme: String) {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: JSONObject()
+            state.put("scheme", scheme)
+            root.put("state", state)
+            persist()
+        }
+    }
+
+    fun getColorScheme(): String? {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: return null
+            return state.optString("scheme", null)
+        }
+    }
+
+    fun setColorOverrides(overrides: JSONObject) {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: JSONObject()
+            state.put("colorOverrides", overrides)
+            root.put("state", state)
+            persist()
+        }
+    }
+
+    fun getColorOverrides(): JSONObject? {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: return null
+            return state.optJSONObject("colorOverrides")
+        }
+    }
+
     fun readPlaybackConfig(): PlaybackPrefs {
         synchronized(lock) {
             val state = root.optJSONObject("state") ?: return PlaybackPrefs()

@@ -192,32 +192,9 @@
   }
 
   function renderBuiltinPresets() {
-    $("#builtin-themes").replaceChildren(...Core.BUILTIN_PRESETS.map((p) => {
-      const applied = S.theme && S.theme.id === "builtin:" + p.id;
-      const schemeName = Object.keys(p.schemes)[0];
-      const pal = Object.assign({}, Core.BASE_COLORS, p.schemes[schemeName]);
-      const swatchBar = h("div", { style: { display: "flex", gap: "4px", marginTop: "6px" } },
-        ...["main", "card", "button", "text"].map((k) => h("span", { style: { width: "18px", height: "18px", borderRadius: "4px", background: "#" + pal[k], border: "1px solid rgba(255,255,255,.2)" } })));
-      const btn = h("button", { class: "btn " + (applied ? "ghost" : "primary") + " small" }, applied ? "Remove" : "Apply");
-      btn.onclick = async () => {
-        if (applied) { S.theme = null; S.scheme = null; S.colorOverrides = {}; }
-        else {
-          S.theme = { id: "builtin:" + p.id, name: p.name, builtIn: true, css: "", schemes: p.schemes, scripts: [], installedAt: Date.now() };
-          S.scheme = schemeName;
-          S.colorOverrides = {};
-        }
-        await save();
-        renderThemes(); renderColors();
-        await updateThemePreview(S.theme?.id || '', S.scheme || 'auto', S.colorOverrides || {});
-        toast(applied ? "Back to stock Spotify" : `${p.name} applied`);
-      };
-      return h("div", { class: "card" + (applied ? " applied" : "") },
-        h("div", { class: "card-body", style: { background: "var(--surface)", padding: "12px", borderRadius: "var(--r-md)", border: "1px solid var(--border)" } },
-          h("div", { class: "card-title" }, h("span", {}, p.name), applied ? h("span", { class: "state live" }, "Applied") : null),
-          h("div", { class: "card-desc" }, p.description),
-          swatchBar,
-          h("div", { class: "card-actions" }, btn)));
-    }));
+    // Built-in presets are now rendered as static HTML buttons in the theme-presets section
+    // This function intentionally left empty to avoid duplication
+    $("#builtin-themes").replaceChildren();
   }
 
   function renderCurrentTheme() {
@@ -226,10 +203,16 @@
       box.replaceChildren(h("div", { class: "now" },
         h("div", { class: "now-art" }, placeholder("Stock")),
         h("div", {}, h("div", { class: "muted small" }, "Active Theme"), h("h2", {}, "Stock Spotify"), h("div", { class: "muted small" }, "Pick a built-in preset or Marketplace theme below."))));
+      document.querySelectorAll('.theme-preset').forEach(b => b.classList.remove('active'));
       return;
     }
     const t = S.theme;
     const names = Object.keys(t.schemes || {});
+    
+    // Sync static theme preset buttons
+    const themeId = t.id?.replace('builtin:', '') || '';
+    document.querySelectorAll('.theme-preset').forEach(b => b.classList.toggle('active', b.dataset.themeId === themeId));
+    
     box.replaceChildren(h("div", { class: "now" },
       h("div", { class: "now-art" }, t.preview ? h("img", { src: t.preview, alt: "" }) : placeholder(t.name)),
       h("div", {},
@@ -341,6 +324,60 @@
   $("#theme-search").addEventListener("input", debounce(renderThemes, 120));
   $("#more-themes").onclick = (e) => busy(e.currentTarget, "Loading", loadCommunityThemes);
 
+  function setupThemeSelection() {
+    document.querySelectorAll('.theme-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const themeId = btn.dataset.themeId;
+        selectTheme(themeId);
+      });
+    });
+
+    document.getElementById('color-scheme').addEventListener('change', (e) => {
+      selectColorScheme(e.target.value);
+    });
+  }
+
+  async function selectTheme(themeId) {
+    document.querySelectorAll('.theme-preset').forEach(b => b.classList.remove('active'));
+    document.querySelector(`[data-theme-id="${themeId}"]`)?.classList.add('active');
+
+    const preset = Core.BUILTIN_PRESETS.find(p => p.id === themeId);
+    if (preset) {
+      const schemeName = Object.keys(preset.schemes)[0];
+      S.theme = { id: "builtin:" + preset.id, name: preset.name, builtIn: true, css: "", schemes: preset.schemes, scripts: [], installedAt: Date.now() };
+      S.scheme = schemeName;
+      S.colorOverrides = {};
+      await save();
+      renderThemes(); renderColors();
+      
+      // Send to native bridge for persistence and player update
+      await api.runtime.sendMessage({ 
+        type: 'setTheme', 
+        payload: { themeId: S.theme.id, colorScheme: S.scheme, colorOverrides: S.colorOverrides } 
+      });
+    }
+  }
+
+  async function selectColorScheme(scheme) {
+    const themeId = document.querySelector('.theme-preset.active')?.dataset.themeId || 'spotshield_classic';
+    const preset = Core.BUILTIN_PRESETS.find(p => p.id === themeId);
+    if (preset && preset.schemes[scheme]) {
+      S.scheme = scheme;
+      S.colorOverrides = {};
+      await save();
+      renderColors(); renderCurrentTheme();
+      
+      // Send to native bridge for persistence and player update
+      await api.runtime.sendMessage({ 
+        type: 'setColorScheme', 
+        payload: { scheme } 
+      });
+    }
+  }
+
+  // Initialize theme selection on boot
+  setupThemeSelection();
+
   // ------------------------------------------------------------------ COLORS
   function applyMock(palette) {
     const mock = $("#mock");
@@ -356,6 +393,11 @@
     $("#scheme-list").replaceChildren(...(names.length
       ? names.map((n) => h("button", { class: "chip" + ((S.scheme || names[0]) === n ? " on" : ""), onclick: async () => { S.scheme = n; S.colorOverrides = {}; await save(); renderColors(); renderCurrentTheme(); } }, n))
       : [h("span", { class: "muted small" }, "Editing base color tokens.")]));
+    
+    // Sync color scheme selector
+    const schemeSelect = document.getElementById('color-scheme');
+    if (schemeSelect) schemeSelect.value = S.scheme || 'auto';
+    
     const palette = Core.resolvePalette(S);
     const base = Core.resolvePalette(Object.assign({}, S, { colorOverrides: {} }));
     $("#palette").replaceChildren(...Core.COLOR_ORDER.map((k) => {

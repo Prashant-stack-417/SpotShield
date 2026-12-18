@@ -61,6 +61,38 @@
           </div>
         </header>
         <div id="current-theme"></div>
+        
+        <div class="theme-presets" role="listbox" aria-label="Theme presets">
+            <button role="option" data-theme-id="spotshield_classic" class="theme-preset active" aria-selected="true">
+                <span class="theme-preview" style="--spice-primary: #1ed760; --spice-background: #101411;"></span>
+                <span class="theme-name">SpotShield Green</span>
+            </button>
+            <button role="option" data-theme-id="amoled_obsidian" class="theme-preset">
+                <span class="theme-preview" style="--spice-primary: #1ed760; --spice-background: #000000;"></span>
+                <span class="theme-name">AMOLED Obsidian</span>
+            </button>
+            <button role="option" data-theme-id="nord_frost" class="theme-preset">
+                <span class="theme-preview" style="--spice-primary: #88c0d0; --spice-background: #1b2028;"></span>
+                <span class="theme-name">Nord Frost</span>
+            </button>
+            <button role="option" data-theme-id="melo_mono" class="theme-preset">
+                <span class="theme-preview" style="--spice-primary: #ffffff; --spice-background: #0d0d0d;"></span>
+                <span class="theme-name">Melo Monochrome</span>
+            </button>
+            <button role="option" data-theme-id="midnight_violet" class="theme-preset">
+                <span class="theme-preview" style="--spice-primary: #b388ff; --spice-background: #100e17;"></span>
+                <span class="theme-name">Midnight Violet</span>
+            </button>
+        </div>
+        <div class="color-scheme-selector">
+            <label for="color-scheme">Color Scheme:</label>
+            <select id="color-scheme">
+                <option value="auto">Auto (System)</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+            </select>
+        </div>
+        
         <div class="section-head"><h2>Built-in Presets</h2><span>Works offline on OnePlus 11</span></div>
         <div class="grid" id="builtin-themes"></div>
         <div class="preview-container">

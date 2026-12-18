@@ -498,6 +498,38 @@ class MainActivity : Activity(), PlayerHost.Ui {
                         }
                         JSONObject().put("ok", true).toString()
                     }
+                    "setTheme" -> {
+                        val payload = msg.optJSONObject("payload")
+                        val themeId = payload?.optString("themeId", "") ?: ""
+                        val colorScheme = payload?.optString("colorScheme", "auto")
+                        val colorOverrides = payload?.optJSONObject("colorOverrides") ?: JSONObject()
+                        store.setTheme(themeId)
+                        store.setColorScheme(colorScheme)
+                        store.setColorOverrides(colorOverrides)
+                        main.post { player.dispatchCommand("applyLayoutMode", payload) }
+                        main.post {
+                            val js = "window.__spotshieldAndroidApply && window.__spotshieldAndroidApply(" +
+                                JSONObject().put("themeId", themeId).put("colorScheme", colorScheme).put("colorOverrides", colorOverrides).toString() +
+                                ");"
+                            iframeWebView.evaluateJavascript(js, null)
+                        }
+                        JSONObject().put("ok", true).toString()
+                    }
+                    "setColorScheme" -> {
+                        val payload = msg.optJSONObject("payload")
+                        val colorScheme = payload?.optString("scheme", "auto") ?: "auto"
+                        val themeId = store.getTheme() ?: ""
+                        val colorOverrides = store.getColorOverrides() ?: JSONObject()
+                        store.setColorScheme(colorScheme)
+                        main.post { player.dispatchCommand("applyLayoutMode", JSONObject().put("themeId", themeId).put("colorScheme", colorScheme).put("colorOverrides", colorOverrides)) }
+                        main.post {
+                            val js = "window.__spotshieldAndroidApply && window.__spotshieldAndroidApply(" +
+                                JSONObject().put("themeId", themeId).put("colorScheme", colorScheme).put("colorOverrides", colorOverrides).toString() +
+                                ");"
+                            iframeWebView.evaluateJavascript(js, null)
+                        }
+                        JSONObject().put("ok", true).toString()
+                    }
                     "appInfo" -> {
                         JSONObject()
                             .put("version", SpotShieldApp.getVersionName(this@MainActivity))

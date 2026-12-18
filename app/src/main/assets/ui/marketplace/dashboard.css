@@ -163,6 +163,59 @@ textarea.input { width: 100%; height: auto; min-height: 160px; padding: 10px 12p
             background: #111;
         }
 
+        .theme-presets {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px;
+            margin: 16px 0;
+        }
+
+        .theme-preset {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 12px;
+            border: 2px solid var(--border);
+            border-radius: var(--r-md);
+            background: var(--surface);
+            cursor: pointer;
+            transition: border-color 0.2s, transform 0.1s;
+        }
+
+        .theme-preset.active {
+            border-color: var(--accent);
+            transform: scale(1.02);
+        }
+
+        .theme-preview {
+            width: 60px;
+            height: 40px;
+            border-radius: var(--r-xs);
+            margin-bottom: 8px;
+        }
+
+        .theme-name {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text);
+        }
+
+        .color-scheme-selector {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 16px 0;
+        }
+
+        .color-scheme-selector select {
+            padding: 8px 12px;
+            border-radius: var(--r-xs);
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            min-width: 160px;
+        }
+
 .now { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--border); }
 .now-art { aspect-ratio: 16 / 10; border-radius: var(--r-md); overflow: hidden; background: #000; position: relative; }
 .now-art img { width: 100%; height: 100%; object-fit: cover; }
