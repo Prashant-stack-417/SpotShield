@@ -271,6 +271,106 @@ class SpotShieldStore private constructor(context: Context) {
         }
     }
 
+    // Playback prefs
+    const val KEY_BACKGROUND_PLAYBACK = "backgroundPlayback"
+    const val KEY_PAUSE_ON_NOISY_AUDIO = "pauseOnNoisyAudio"
+    const val KEY_RESUME_ON_HEADPHONES = "resumeOnHeadphones"
+    const val KEY_MOBILE_RESPONSIVE_LAYOUT = "mobileResponsiveLayout"
+    const val KEY_USER_AGENT_MODE = "userAgentMode"
+
+    // Settings
+    const val KEY_SAFE_MODE = "safeMode"
+    const val KEY_HIDE_UPGRADE_BANNERS = "hideUpgradeBanners"
+
+    // Backup keys (excludes KEY_STATE)
+    private val BACKUP_KEYS = setOf(
+        KEY_THEME, KEY_SCHEME, KEY_COLOR_OVERRIDES, KEY_EXTENSIONS,
+        KEY_SNIPPETS, KEY_CUSTOM_CSS, KEY_PLAYBACK, KEY_OPTIONS,
+        KEY_SAFETY, KEY_CREATIONS,
+        KEY_BACKGROUND_PLAYBACK, KEY_PAUSE_ON_NOISY_AUDIO,
+        KEY_RESUME_ON_HEADPHONES, KEY_MOBILE_RESPONSIVE_LAYOUT,
+        KEY_USER_AGENT_MODE, KEY_SAFE_MODE, KEY_HIDE_UPGRADE_BANNERS
+    )
+
+    fun getBackgroundPlayback(context: Context): Boolean = getBoolean(context, KEY_BACKGROUND_PLAYBACK, false)
+    fun setBackgroundPlayback(context: Context, enabled: Boolean) = putBoolean(context, KEY_BACKGROUND_PLAYBACK, enabled)
+
+    fun getPauseOnNoisyAudio(context: Context): Boolean = getBoolean(context, KEY_PAUSE_ON_NOISY_AUDIO, true)
+    fun setPauseOnNoisyAudio(context: Context, enabled: Boolean) = putBoolean(context, KEY_PAUSE_ON_NOISY_AUDIO, enabled)
+
+    fun getResumeOnHeadphones(context: Context): Boolean = getBoolean(context, KEY_RESUME_ON_HEADPHONES, true)
+    fun setResumeOnHeadphones(context: Context, enabled: Boolean) = putBoolean(context, KEY_RESUME_ON_HEADPHONES, enabled)
+
+    fun getMobileResponsiveLayout(context: Context): Boolean = getBoolean(context, KEY_MOBILE_RESPONSIVE_LAYOUT, true)
+    fun setMobileResponsiveLayout(context: Context, enabled: Boolean) = putBoolean(context, KEY_MOBILE_RESPONSIVE_LAYOUT, enabled)
+
+    fun getUserAgentMode(context: Context): String = getString(context, KEY_USER_AGENT_MODE, "mobile")
+    fun setUserAgentMode(context: Context, mode: String) = putString(context, KEY_USER_AGENT_MODE, mode)
+
+    fun getSafeMode(context: Context): Boolean = getBoolean(context, KEY_SAFE_MODE, false)
+    fun setSafeMode(context: Context, enabled: Boolean) = putBoolean(context, KEY_SAFE_MODE, enabled)
+
+    fun getHideUpgradeBanners(context: Context): Boolean = getBoolean(context, KEY_HIDE_UPGRADE_BANNERS, false)
+    fun setHideUpgradeBanners(context: Context, enabled: Boolean) = putBoolean(context, KEY_HIDE_UPGRADE_BANNERS, enabled)
+
+    fun exportBackup(context: Context): JSONObject {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val backup = JSONObject()
+        BACKUP_KEYS.forEach { key ->
+            val value = when {
+                prefs.contains(key) -> prefs.getAll()[key]
+                else -> null
+            }
+            if (value != null) {
+                backup.put(key, value)
+            }
+        }
+        backup.put("version", 1)
+        backup.put("timestamp", System.currentTimeMillis())
+        return backup
+    }
+
+    fun importBackup(context: Context, backup: JSONObject): Boolean {
+        try {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val editor = prefs.edit()
+            backup.keys().forEachRemaining { key ->
+                val keyStr = key.toString()
+                if (keyStr in BACKUP_KEYS) {
+                    val value = backup.get(keyStr)
+                    when (value) {
+                        is String -> editor.putString(keyStr, value)
+                        is Boolean -> editor.putBoolean(keyStr, value)
+                        is Int, is Long -> editor.putLong(keyStr, value.toLong())
+                    }
+                }
+            }
+            editor.apply()
+            return true
+        } catch (e: Exception) {
+            return false
+        }
+    }
+
+    fun resetDefaults(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        // Clear theme/colors/snippets/CSS/playback prefs
+        editor.remove(KEY_THEME)
+        editor.remove(KEY_SCHEME)
+        editor.remove(KEY_COLOR_OVERRIDES)
+        editor.remove(KEY_SNIPPETS)
+        editor.remove(KEY_CUSTOM_CSS)
+        editor.remove(KEY_BACKGROUND_PLAYBACK)
+        editor.remove(KEY_PAUSE_ON_NOISY_AUDIO)
+        editor.remove(KEY_RESUME_ON_HEADPHONES)
+        editor.remove(KEY_MOBILE_RESPONSIVE_LAYOUT)
+        editor.remove(KEY_USER_AGENT_MODE)
+        editor.remove(KEY_HIDE_UPGRADE_BANNERS)
+        // Keep extensions (KEY_EXTENSIONS), safe mode (KEY_SAFE_MODE), creations (KEY_CREATIONS)
+        editor.apply()
+    }
+
     fun readPlaybackConfig(): PlaybackPrefs {
         synchronized(lock) {
             val state = root.optJSONObject("state") ?: return PlaybackPrefs()

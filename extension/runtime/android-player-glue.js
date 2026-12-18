@@ -151,6 +151,28 @@
         injectCustomCSS(payload.customCSS);
         return;
       }
+      if (action === "setHideUpgradeBanners") {
+        document.body.classList.toggle('spotshield-hide-upgrade-banners', payload.enabled);
+        if (payload.enabled) {
+          let styleEl = document.getElementById('spotshield-hide-upgrade-styles');
+          if (!styleEl) {
+            styleEl = document.createElement('style');
+            styleEl.id = 'spotshield-hide-upgrade-styles';
+            document.head.appendChild(styleEl);
+          }
+          styleEl.textContent = `
+            .spotshield-hide-upgrade-banners [data-testid="upgrade-banner"],
+            .spotshield-hide-upgrade-banners .upgrade-banner,
+            .spotshield-hide-upgrade-banners [aria-label*="Premium"] {
+                display: none !important;
+            }
+          `;
+        } else {
+          const styleEl = document.getElementById('spotshield-hide-upgrade-styles');
+          if (styleEl) styleEl.remove();
+        }
+        return;
+      }
       if (action === "openLikedSongs") {
         window.__spotshield?.openLikedSongs?.();
         return;

@@ -777,6 +777,79 @@
     toast('Custom CSS saved and applied');
   }
   
+  async function loadSettings() {
+    const response = await api.runtime.sendMessage({ type: 'getSettings', payload: {} });
+    const s = response.settings;
+    document.getElementById('user-agent-mode').value = s.userAgentMode || 'mobile';
+    document.getElementById('safe-mode-toggle').ariaChecked = s.safeMode || false;
+    document.getElementById('safe-mode-toggle').textContent = s.safeMode ? 'On' : 'Off';
+    document.getElementById('hide-banners-toggle').ariaChecked = s.hideUpgradeBanners || false;
+    document.getElementById('hide-banners-toggle').textContent = s.hideUpgradeBanners ? 'On' : 'Off';
+  }
+  
+  function setupSettingsListeners() {
+    document.getElementById('user-agent-mode').addEventListener('change', (e) => {
+      api.runtime.sendMessage({ type: 'setUserAgentMode', payload: { mode: e.target.value } });
+    });
+    
+    document.getElementById('safe-mode-toggle').addEventListener('click', (e) => {
+      const enabled = e.target.ariaChecked === 'false';
+      e.target.ariaChecked = enabled;
+      e.target.textContent = enabled ? 'On' : 'Off';
+      api.runtime.sendMessage({ type: 'setSafeMode', payload: { enabled } });
+    });
+    
+    document.getElementById('hide-banners-toggle').addEventListener('click', (e) => {
+      const enabled = e.target.ariaChecked === 'false';
+      e.target.ariaChecked = enabled;
+      e.target.textContent = enabled ? 'On' : 'Off';
+      api.runtime.sendMessage({ type: 'setHideUpgradeBanners', payload: { enabled } });
+    });
+    
+    document.getElementById('export-backup').addEventListener('click', async () => {
+      const response = await api.runtime.sendMessage({ type: 'exportBackup', payload: {} });
+      downloadJSON(response.backup, 'spotshield-backup.json');
+    });
+    
+    document.getElementById('import-backup').addEventListener('click', () => {
+      document.getElementById('backup-file-input').click();
+    });
+    
+    document.getElementById('backup-file-input').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      try {
+        const backup = JSON.parse(text);
+        await api.runtime.sendMessage({ type: 'importBackup', payload: { backup } });
+        toast('Backup imported successfully');
+        await loadSettings();
+      } catch (err) {
+        toast('Invalid backup file: ' + err.message, 'error');
+      }
+    });
+    
+    document.getElementById('reset-defaults').addEventListener('click', async () => {
+      if (!confirm('Reset all settings to defaults? This clears theme, colors, snippets, CSS, and playback prefs. Extensions will be kept.')) return;
+      await api.runtime.sendMessage({ type: 'resetDefaults', payload: {} });
+      toast('Defaults restored');
+      await loadSettings();
+      // Refresh other panels
+      loadSnippetsEditor();
+      loadCustomCSSEditor();
+    });
+  }
+  
+  function downloadJSON(data, filename) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+  
   function setupPanelSwitching() {
     $$('[data-view]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -989,7 +1062,7 @@
     if (name === "extensions" && !loaded.ext) { loaded.ext = 1; loadExtensions(); }
     if (name === "snippets") { loadSnippetsEditor(); }
     if (name === "css") { loadCustomCSSEditor(); }
-    if (name === "settings") { refreshDiagnostics(); refreshPlaybackAudit(); }
+    if (name === "settings") { refreshDiagnostics(); refreshPlaybackAudit(); loadSettings(); }
     for (const fn of viewHooks[name] || []) { try { fn(); } catch {} }
   }
   $$(".nav button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
@@ -1020,6 +1093,8 @@
     const { state } = await api.storage.local.get(["state"]);
     S = Core.normalizeState(state);
     renderAll();
+    setupSettingsListeners();
+    setupPanelSwitching();
     const info = await api.runtime.sendMessage({ type: "appInfo" }).catch(() => null);
     if (info && info.version) $("#brand-ver").textContent = "v" + info.version;
     const requested = (location.hash || "").slice(1);

@@ -253,10 +253,39 @@
           </div>
         </div>
 
+        <div class="settings-section">
+            <h3>Playback &amp; Behavior</h3>
+            <div class="setting-item">
+                <div class="setting-info">
+                    <h4>User Agent Mode</h4>
+                    <p>Spoof device type for Spotify Web Player</p>
+                </div>
+                <select id="user-agent-mode" class="setting-select">
+                    <option value="mobile">Mobile</option>
+                    <option value="desktop">Desktop</option>
+                    <option value="tablet">Tablet</option>
+                    <option value="custom">Custom</option>
+                </select>
+            </div>
+            <div class="setting-item">
+                <div class="setting-info">
+                    <h4>Safe Mode</h4>
+                    <p>Disable all third-party extensions (core only)</p>
+                </div>
+                <button id="safe-mode-toggle" class="toggle" role="switch" aria-checked="false">Off</button>
+            </div>
+            <div class="setting-item">
+                <div class="setting-info">
+                    <h4>Hide Upgrade Banners</h4>
+                    <p>Hide Spotify Premium upgrade prompts</p>
+                </div>
+                <button id="hide-banners-toggle" class="toggle" role="switch" aria-checked="false">Off</button>
+            </div>
+        </div>
+
         <div class="settings-group">
           <h2>Background Playback &amp; Audio (OnePlus 11 / OxygenOS)</h2>
           <div class="settings">
-            <label class="setting"><div><strong>Hide Non-Audio Upgrade &amp; Banner Ads</strong><small>Hides visual upsell banners without blocking player buttons or DRM.</small></div><input type="checkbox" class="switch" data-pb="hideUpgradeBanners"></label>
             <label class="setting"><div><strong>Background Media Foreground Service</strong><small>Keep WebView audio playing with screen off and expose lock-screen + Bluetooth media controls.</small></div><input type="checkbox" class="switch" data-pb="backgroundPlayback"></label>
             <label class="setting"><div><strong>Pause When Audio Output Disconnects</strong><small>Automatically pause playback when Bluetooth earbuds or wired headphones unplug (<code>AUDIO_BECOMING_NOISY</code>).</small></div><input type="checkbox" class="switch" data-pb="pauseOnNoisyAudio"></label>
             <label class="setting"><div><strong>Resume on Headphone Reconnect</strong><small>Resume playback automatically if headphones reconnect after an unplug pause.</small></div><input type="checkbox" class="switch" data-pb="resumeOnHeadphones"></label>
@@ -284,11 +313,10 @@
         <div class="settings-group">
           <h2>Safety &amp; Marketplace</h2>
           <div class="settings">
-            <label class="setting"><div><strong>Safe Mode (Recovery)</strong><small>Boot Spotify Web Player with all custom themes, CSS, and extensions disabled.</small></div><input type="checkbox" class="switch" id="safe-mode-switch"></label>
             <div class="setting"><div><strong>GitHub Token (Optional)</strong><small>Raises GitHub Marketplace rate limits; stored locally and never exposed to extensions or the Spotify WebView.</small></div><input id="gh-token" class="input mono" type="password" placeholder="ghp_…" autocomplete="off" aria-label="GitHub token"></div>
             <div class="setting"><div><strong>Refresh Class Map &amp; Caches</strong><small>Re-fetch Spicetify's latest <code>css-map.json</code> and clear marketplace cache.</small></div><button class="btn ghost small" id="clear-cache">Refresh</button></div>
             <div class="setting"><div><strong>Spotify Account Login</strong><small>Open Spotify email/code login directly, or clear WebView cookies if sign-in gets stuck. (Google blocks "Continue with Google" in Android WebViews — use Spotify email &amp; password or email code.)</small></div><div class="row-gap wrap"><button class="btn ghost small" id="open-login">Open Login</button><button class="btn danger small" id="clear-cookies">Clear Cookies</button></div></div>
-          </div>
+        </div>
         </div>
 
         <div class="settings-group">
@@ -304,12 +332,20 @@
           </div>
         </div>
 
-        <div class="settings-group">
-          <h2>Backup &amp; Reset</h2>
-          <div class="settings">
-            <div class="setting"><div><strong>Backup Configuration</strong><small>Export or import themes, snippets, extensions, and settings (tokens excluded).</small></div><div class="row-gap"><button class="btn ghost small" id="export">Export</button><button class="btn ghost small" id="import">Import</button><input type="file" id="import-file" accept="application/json" hidden></div></div>
-            <div class="setting danger"><div><strong>Reset to Defaults</strong><small>Restore SpotShield Web defaults (preserves your Spotify browser login session).</small></div><button class="btn danger small" id="reset-all">Reset Defaults</button></div>
-          </div>
+        <div class="settings-section">
+            <h3>Backup &amp; Restore</h3>
+            <div class="backup-controls">
+                <button id="export-backup" class="btn-primary">Export Backup</button>
+                <button id="import-backup" class="btn-secondary">Import Backup</button>
+                <input type="file" id="backup-file-input" accept=".json" style="display:none;">
+            </div>
+            <div class="setting-item danger-zone">
+                <div class="setting-info">
+                    <h4>Reset to Defaults</h4>
+                    <p>Clears theme, colors, snippets, CSS, playback prefs. Keeps extensions.</p>
+                </div>
+                <button id="reset-defaults" class="btn-danger">Reset Defaults</button>
+            </div>
         </div>
       </section>
     </main>

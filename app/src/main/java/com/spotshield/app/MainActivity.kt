@@ -598,6 +598,54 @@ class MainActivity : Activity(), PlayerHost.Ui {
                         player.dispatchCommand("applyCustomCSS", JSONObject().put("customCSS", customCSS))
                         sendResponse(id, JSONObject().put("success", true))
                     }
+                    "getSettings" -> {
+                        val settings = JSONObject().apply {
+                            put("userAgentMode", store.getUserAgentMode(context))
+                            put("safeMode", store.getSafeMode(context))
+                            put("hideUpgradeBanners", store.getHideUpgradeBanners(context))
+                            put("backgroundPlayback", store.getBackgroundPlayback(context))
+                            put("pauseOnNoisyAudio", store.getPauseOnNoisyAudio(context))
+                            put("resumeOnHeadphones", store.getResumeOnHeadphones(context))
+                            put("resumeOnHeadphones", store.getResumeOnHeadphones(context))
+                            put("mobileResponsiveLayout", store.getMobileResponsiveLayout(context))
+                        }
+                        sendResponse(id, JSONObject().put("settings", settings))
+                    }
+                    "setUserAgentMode" -> {
+                        val mode = msg.getString("mode")
+                        store.setUserAgentMode(context, mode)
+                        activity.updateWebViewUserAgent(mode)
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
+                    "setSafeMode" -> {
+                        val enabled = msg.getBoolean("enabled")
+                        store.setSafeMode(context, enabled)
+                        extensionSandboxHost?.setSafeMode(enabled)
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
+                    "setHideUpgradeBanners" -> {
+                        val enabled = msg.getBoolean("enabled")
+                        store.setHideUpgradeBanners(context, enabled)
+                        player.dispatchCommand("setHideUpgradeBanners", JSONObject().put("enabled", enabled))
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
+                    "exportBackup" -> {
+                        val backup = store.exportBackup(context)
+                        sendResponse(id, JSONObject().put("backup", backup))
+                    }
+                    "importBackup" -> {
+                        val backup = msg.getJSONObject("backup")
+                        val success = store.importBackup(context, backup)
+                        if (success) {
+                            activity.reloadSettings()
+                        }
+                        sendResponse(id, JSONObject().put("success", success))
+                    }
+                    "resetDefaults" -> {
+                        store.resetDefaults(context)
+                        activity.reloadSettings()
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
                     "appInfo" -> {
                         JSONObject()
                             .put("version", SpotShieldApp.getVersionName(this@MainActivity))
