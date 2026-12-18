@@ -570,6 +570,34 @@ class MainActivity : Activity(), PlayerHost.Ui {
                             sendResponse(id, JSONObject().put("granted", granted))
                         }
                     }
+                    "getSnippets" -> {
+                        val snippets = store.getSnippets(context)
+                        sendResponse(id, JSONObject().put("snippets", snippets))
+                    }
+                    "setSnippets" -> {
+                        val snippets = msg.getString("snippets")
+                        store.setSnippets(context, snippets)
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
+                    "applySnippets" -> {
+                        val snippets = msg.getString("snippets")
+                        player.dispatchCommand("applySnippets", JSONObject().put("snippets", snippets))
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
+                    "getCustomCSS" -> {
+                        val customCSS = store.getCustomCSS(context)
+                        sendResponse(id, JSONObject().put("customCSS", customCSS))
+                    }
+                    "setCustomCSS" -> {
+                        val customCSS = msg.getString("customCSS")
+                        store.setCustomCSS(context, customCSS)
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
+                    "applyCustomCSS" -> {
+                        val customCSS = msg.getString("customCSS")
+                        player.dispatchCommand("applyCustomCSS", JSONObject().put("customCSS", customCSS))
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
                     "appInfo" -> {
                         JSONObject()
                             .put("version", SpotShieldApp.getVersionName(this@MainActivity))

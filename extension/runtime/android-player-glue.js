@@ -89,6 +89,27 @@
   };
   window.__spectraAndroidApply = window.__spotshieldAndroidApply;
 
+  function injectSnippets(snippets) {
+    let styleEl = document.getElementById('spotshield-snippets');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'spotshield-snippets';
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = snippets;
+  }
+
+  function injectCustomCSS(customCSS) {
+    let styleEl = document.getElementById('spotshield-custom-css');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'spotshield-custom-css';
+      styleEl.setAttribute('data-priority', 'highest');
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = customCSS;
+  }
+
   const controller = globalThis.SpotShieldPlaybackController
     ? globalThis.SpotShieldPlaybackController.createWebPlayerController({ send: sendPlaybackDelta })
     : null;
@@ -120,7 +141,16 @@
   // Lightweight MediaSession lock-screen / Bluetooth + Verified Playback command forwarder
   window.__spotshieldCommand = (cmd) => {
     const action = typeof cmd === "string" ? cmd : (cmd && cmd.action) || "";
+    const payload = cmd && cmd.payload ? cmd.payload : {};
     try {
+      if (action === "applySnippets") {
+        injectSnippets(payload.snippets);
+        return;
+      }
+      if (action === "applyCustomCSS") {
+        injectCustomCSS(payload.customCSS);
+        return;
+      }
       if (action === "openLikedSongs") {
         window.__spotshield?.openLikedSongs?.();
         return;

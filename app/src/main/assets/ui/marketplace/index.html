@@ -162,6 +162,20 @@
           </div>
           <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><input id="snippet-search" placeholder="Search snippets" autocomplete="off" aria-label="Search snippets"></label>
         </header>
+        <div class="editor-section">
+            <div class="editor-header">
+                <h3>CSS Snippets</h3>
+                <button id="save-snippets" class="save-btn">Save & Apply</button>
+            </div>
+            <textarea 
+                id="snippets-editor" 
+                class="code-editor" 
+                spellcheck="false"
+                placeholder="/* Enter CSS snippets, one per line or block */"
+                aria-label="CSS snippets editor"
+            ></textarea>
+            <div class="editor-hint">Snippets are injected into player WebView. Use valid CSS selectors.</div>
+        </div>
         <div class="section-head" style="margin-top:4px"><h2>Yours</h2><div class="row-gap"><button class="btn ghost small" id="add-snippet">New snippet</button></div></div>
         <div id="my-snippets" class="list"></div>
         <div class="section-head"><h2>Marketplace Snippets</h2><span id="snippet-count"></span></div>
@@ -176,12 +190,19 @@
             <p>Applied after themes and snippets. Spicetify readable class names like <code>.main-nowPlayingBar-container</code> are mapped automatically.</p>
           </div>
         </header>
-        <div class="editor">
-          <div class="editor-bar"><span class="state live" id="css-status">Saved</span><span class="grow"></span><span class="meta" id="css-meta"></span></div>
-          <div class="editor-body">
-            <pre class="gutter" id="css-gutter" aria-hidden="true">1</pre>
-            <textarea id="custom-css" spellcheck="false" aria-label="Custom CSS" placeholder="/* Custom CSS */&#10;.main-nowPlayingBar-container { border-top: 1px solid var(--spice-button); }"></textarea>
-          </div>
+        <div class="editor-section">
+            <div class="editor-header">
+                <h3>Custom CSS</h3>
+                <button id="save-custom-css" class="save-btn">Save & Apply</button>
+            </div>
+            <textarea 
+                id="custom-css-editor" 
+                class="code-editor" 
+                spellcheck="false"
+                placeholder="/* Enter custom CSS overrides */"
+                aria-label="Custom CSS editor"
+            ></textarea>
+            <div class="editor-hint">Custom CSS overrides all themes. Changes apply immediately on save.</div>
         </div>
       </section>
 

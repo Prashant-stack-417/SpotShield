@@ -752,6 +752,41 @@
 
   // ------------------------------------------------------------------ SNIPPETS & CUSTOM CSS
   let marketSnippets = [];
+  
+  async function loadSnippetsEditor() {
+    const response = await api.runtime.sendMessage({ type: 'getSnippets', payload: {} });
+    document.getElementById('snippets-editor').value = response.snippets || '';
+  }
+  
+  async function loadCustomCSSEditor() {
+    const response = await api.runtime.sendMessage({ type: 'getCustomCSS', payload: {} });
+    document.getElementById('custom-css-editor').value = response.customCSS || '';
+  }
+  
+  async function saveSnippets() {
+    const content = document.getElementById('snippets-editor').value;
+    await api.runtime.sendMessage({ type: 'setSnippets', payload: { snippets: content } });
+    await api.runtime.sendMessage({ type: 'applySnippets', payload: { snippets: content } });
+    toast('Snippets saved and applied');
+  }
+  
+  async function saveCustomCSS() {
+    const content = document.getElementById('custom-css-editor').value;
+    await api.runtime.sendMessage({ type: 'setCustomCSS', payload: { customCSS: content } });
+    await api.runtime.sendMessage({ type: 'applyCustomCSS', payload: { customCSS: content } });
+    toast('Custom CSS saved and applied');
+  }
+  
+  function setupPanelSwitching() {
+    $$('[data-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const view = btn.dataset.view;
+        if (view === 'snippets') loadSnippetsEditor();
+        if (view === 'css') loadCustomCSSEditor();
+      });
+    });
+  }
+  
   function renderSnippets() {
     $("#my-snippets").replaceChildren(...(S.snippets.length ? S.snippets.map((sn) => {
       const sw = h("input", { type: "checkbox", class: "switch", checked: sn.enabled });
@@ -794,6 +829,13 @@
     openDrawer(h("h2", {}, "New CSS Snippet"), h("div", { class: "field" }, h("label", {}, "Title"), t), h("div", { class: "field" }, h("label", {}, "CSS"), c), b);
   };
 
+  // Snippets editor save button
+  $("#save-snippets")?.addEventListener("click", saveSnippets);
+  
+  // Custom CSS editor save button
+  $("#save-custom-css")?.addEventListener("click", saveCustomCSS);
+  
+  // Custom CSS editor (legacy) - keep for backward compatibility
   const cssBox = $("#custom-css");
   function cssChrome() {
     const lines = (cssBox.value.match(/\n/g) || []).length + 1;
@@ -802,6 +844,22 @@
   }
   const cssSave = debounce(async () => { S.customCSS = cssBox.value; await save(); $("#css-status").textContent = "Saved live"; }, 300);
   cssBox.addEventListener("input", () => { $("#css-status").textContent = "Saving…"; cssChrome(); cssSave(); });
+  
+  // New custom CSS editor
+  const newCssBox = $("#custom-css-editor");
+  function newCssChrome() {
+    const lines = (newCssBox.value.match(/\n/g) || []).length + 1;
+    $("#css-gutter").textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
+    $("#css-meta").textContent = `${lines} lines`;
+  }
+  const newCssSave = debounce(async () => { 
+    S.customCSS = newCssBox.value; 
+    await save(); 
+    await api.runtime.sendMessage({ type: 'setCustomCSS', payload: { customCSS: newCssBox.value } });
+    await api.runtime.sendMessage({ type: 'applyCustomCSS', payload: { customCSS: newCssBox.value } });
+    $("#css-status").textContent = "Saved live"; 
+  }, 300);
+  newCssBox.addEventListener("input", () => { $("#css-status").textContent = "Saving…"; newCssChrome(); newCssSave(); });
 
   // ------------------------------------------------------------------ SETTINGS & DIAGNOSTICS
   function renderSettings() {
@@ -929,7 +987,8 @@
     $$(".view").forEach((v) => v.classList.toggle("active", v.dataset.view === name));
     if (name === "themes" && !loaded.themes) { loaded.themes = 1; loadOfficialThemes(); loadCommunityThemes(); }
     if (name === "extensions" && !loaded.ext) { loaded.ext = 1; loadExtensions(); }
-    if (name === "snippets" && !loaded.snip) { loaded.snip = 1; loadSnippets(); }
+    if (name === "snippets") { loadSnippetsEditor(); }
+    if (name === "css") { loadCustomCSSEditor(); }
     if (name === "settings") { refreshDiagnostics(); refreshPlaybackAudit(); }
     for (const fn of viewHooks[name] || []) { try { fn(); } catch {} }
   }

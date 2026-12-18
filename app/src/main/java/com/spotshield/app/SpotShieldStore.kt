@@ -239,6 +239,38 @@ class SpotShieldStore private constructor(context: Context) {
         }
     }
 
+    fun getSnippets(context: Context): String {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: return ""
+            return state.optString("snippets", "")
+        }
+    }
+
+    fun setSnippets(context: Context, snippets: String) {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: JSONObject()
+            state.put("snippets", snippets)
+            root.put("state", state)
+            persist()
+        }
+    }
+
+    fun getCustomCSS(context: Context): String {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: return ""
+            return state.optString("customCSS", "")
+        }
+    }
+
+    fun setCustomCSS(context: Context, customCSS: String) {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: JSONObject()
+            state.put("customCSS", customCSS)
+            root.put("state", state)
+            persist()
+        }
+    }
+
     fun readPlaybackConfig(): PlaybackPrefs {
         synchronized(lock) {
             val state = root.optJSONObject("state") ?: return PlaybackPrefs()
