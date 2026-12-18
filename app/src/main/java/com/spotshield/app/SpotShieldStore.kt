@@ -169,6 +169,76 @@ class SpotShieldStore private constructor(context: Context) {
         }
     }
 
+    data class Extension(
+        val id: String,
+        val name: String,
+        val description: String?,
+        val version: String,
+        val enabled: Boolean,
+        val consented: Boolean,
+        val riskLevel: String
+    )
+
+    fun getExtensions(context: Context): List<Extension> {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: return emptyList()
+            val extensionsJson = state.optJSONArray("extensions")
+            if (extensionsJson == null) return emptyList()
+            val list = mutableListOf<Extension>()
+            for (i in 0 until extensionsJson.length()) {
+                val extJson = extensionsJson.optJSONObject(i)
+                if (extJson != null) {
+                    list.add(Extension(
+                        id = extJson.optString("id", ""),
+                        name = extJson.optString("name", ""),
+                        description = extJson.optString("description", null),
+                        version = extJson.optString("version", "1.0.0"),
+                        enabled = extJson.optBoolean("enabled", false),
+                        consented = extJson.optBoolean("consented", false),
+                        riskLevel = extJson.optString("riskLevel", "low")
+                    ))
+                }
+            }
+            return list
+        }
+    }
+
+    fun setExtensionEnabled(context: Context, extId: String, enabled: Boolean) {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: JSONObject()
+            val extensionsJson = state.optJSONArray("extensions") ?: JSONArray()
+            val newArray = JSONArray()
+            for (i in 0 until extensionsJson.length()) {
+                val extJson = extensionsJson.optJSONObject(i)
+                if (extJson != null && extJson.optString("id") == extId) {
+                    extJson.put("enabled", enabled)
+                }
+                newArray.put(extJson)
+            }
+            state.put("extensions", newArray)
+            root.put("state", state)
+            persist()
+        }
+    }
+
+    fun setExtensionConsented(context: Context, extId: String, consented: Boolean) {
+        synchronized(lock) {
+            val state = root.optJSONObject("state") ?: JSONObject()
+            val extensionsJson = state.optJSONArray("extensions") ?: JSONArray()
+            val newArray = JSONArray()
+            for (i in 0 until extensionsJson.length()) {
+                val extJson = extensionsJson.optJSONObject(i)
+                if (extJson != null && extJson.optString("id") == extId) {
+                    extJson.put("consented", consented)
+                }
+                newArray.put(extJson)
+            }
+            state.put("extensions", newArray)
+            root.put("state", state)
+            persist()
+        }
+    }
+
     fun readPlaybackConfig(): PlaybackPrefs {
         synchronized(lock) {
             val state = root.optJSONObject("state") ?: return PlaybackPrefs()

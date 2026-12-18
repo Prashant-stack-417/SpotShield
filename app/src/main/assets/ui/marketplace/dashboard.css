@@ -238,6 +238,91 @@ textarea.input { width: 100%; height: auto; min-height: 160px; padding: 10px 12p
 .row-thumb img.loaded { opacity: 1; }
 .row .actions { display: flex; gap: 4px; align-items: center; flex: none; }
 
+.extensions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.extensions-list .empty {
+    padding: 18px 4px;
+    color: var(--text-2);
+}
+
+.extension-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    gap: 16px;
+}
+
+.extension-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.extension-info h4 {
+    margin: 0 0 4px;
+    font-size: 16px;
+}
+
+.extension-desc {
+    margin: 0 0 8px;
+    color: var(--text-2);
+    font-size: 14px;
+}
+
+.extension-version {
+    font-size: 12px;
+    color: var(--text-3);
+}
+
+.risk-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.risk-low { background: #1DB954; color: #000; }
+.risk-medium { background: #FFB300; color: #000; }
+.risk-high { background: #FF4444; color: #FFF; }
+
+.extension-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.toggle {
+    padding: 8px 16px;
+    border-radius: 20px;
+    border: none;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.toggle.enabled { background: var(--accent); color: #000; }
+.toggle.disabled { background: #333; color: #888; }
+
+.consent-btn {
+    padding: 8px 16px;
+    border-radius: 4px;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+}
+
 .colors-layout { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr); gap: 18px; }
 .scheme-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .palette { display: flex; flex-direction: column; padding: 4px 0 8px; }

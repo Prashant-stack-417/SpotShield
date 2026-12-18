@@ -530,6 +530,46 @@ class MainActivity : Activity(), PlayerHost.Ui {
                         }
                         JSONObject().put("ok", true).toString()
                     }
+                    "getExtensions" -> {
+                        val extensions = store.getExtensions(context)
+                        val jsonArray = JSONArray()
+                        extensions.forEach { ext ->
+                            jsonArray.put(JSONObject().apply {
+                                put("id", ext.id)
+                                put("name", ext.name)
+                                put("description", ext.description)
+                                put("version", ext.version)
+                                put("enabled", ext.enabled)
+                                put("consented", ext.consented)
+                                put("riskLevel", ext.riskLevel)
+                            })
+                        }
+                        sendResponse(id, JSONObject().put("extensions", jsonArray))
+                    }
+
+                    "enableExtension" -> {
+                        val extId = msg.getString("extId")
+                        store.setExtensionEnabled(context, extId, true)
+                        extensionSandboxHost?.reloadExtensions()
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
+
+                    "disableExtension" -> {
+                        val extId = msg.getString("extId")
+                        store.setExtensionEnabled(context, extId, false)
+                        extensionSandboxHost?.reloadExtensions()
+                        sendResponse(id, JSONObject().put("success", true))
+                    }
+
+                    "requestExtensionConsent" -> {
+                        val extId = msg.getString("extId")
+                        showExtensionConsentDialog(extId) { granted ->
+                            if (granted) {
+                                store.setExtensionConsented(context, extId, true)
+                            }
+                            sendResponse(id, JSONObject().put("granted", granted))
+                        }
+                    }
                     "appInfo" -> {
                         JSONObject()
                             .put("version", SpotShieldApp.getVersionName(this@MainActivity))
