@@ -407,4 +407,39 @@ class SpotShieldStore private constructor(context: Context) {
             }
         }
     }
+
+    // Test helpers - only used in tests
+    @VisibleForTesting
+    fun resetAllForTest(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
+    @VisibleForTesting
+    fun resetExtensionsForTest(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().remove(KEY_EXTENSIONS).apply()
+    }
+
+    @VisibleForTesting
+    fun clearSnippetsAndCssForTest(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_SNIPPETS)
+            .remove(KEY_CUSTOM_CSS)
+            .apply()
+    }
+
+    @VisibleForTesting
+    fun addExtensionForTest(
+        context: Context,
+        id: String,
+        name: String,
+        version: String,
+        enabled: Boolean,
+        consented: Boolean,
+        riskLevel: String
+    ) {
+        val extensions = getExtensions(context) + Extension(id, name, null, version, enabled, consented, riskLevel)
+        saveExtensions(context, extensions)
+    }
 }

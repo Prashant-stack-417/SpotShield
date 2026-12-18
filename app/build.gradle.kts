@@ -99,4 +99,31 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":modules"))
     testImplementation("junit:junit:4.13.2")
+
+    // Android instrumented tests
+    androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation("androidx.test:rules:1.5.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    androidTestImplementation("com.google.truth:truth:1.1.3")
+    androidTestImplementation("org.junit:junit:4.13.2")
+
+    // Unit tests
+    testImplementation("org.junit:junit:4.13.2")
+    testImplementation("com.google.truth:truth:1.1.3")
+    testImplementation("io.mockk:mockk:1.13.13")
+
+    testOptions {
+        unitTests {
+            returnDefaultValues = true
+        }
+    }
+}
+
+defaultConfig {
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    testInstrumentationRunnerArguments = mapOf(
+        "animateTransitions" to "false",
+        "screenCapture" to "false"
+    )
 }
