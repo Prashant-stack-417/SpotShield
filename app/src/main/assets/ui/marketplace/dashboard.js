@@ -173,6 +173,24 @@
   // ------------------------------------------------------------------ THEMES
   const themeList = { official: [], community: [], page: 0, total: 0, loading: false };
 
+  async function updateThemePreview(themeId, colorScheme, colorOverrides) {
+    const iframe = document.getElementById('theme-preview');
+    const placeholder = document.getElementById('preview-placeholder');
+    
+    if (!iframe.contentWindow) {
+      iframe.style.display = 'block';
+      placeholder.style.display = 'none';
+      await new Promise(resolve => iframe.onload = resolve);
+    }
+    
+    try {
+      await api.runtime.sendMessage({ type: 'applyLayoutMode', themeId, colorScheme, colorOverrides });
+      await api.runtime.sendMessage({ type: 'ensureCssMap' });
+    } catch (err) {
+      console.error('Theme preview failed:', err);
+    }
+  }
+
   function renderBuiltinPresets() {
     $("#builtin-themes").replaceChildren(...Core.BUILTIN_PRESETS.map((p) => {
       const applied = S.theme && S.theme.id === "builtin:" + p.id;
@@ -190,6 +208,7 @@
         }
         await save();
         renderThemes(); renderColors();
+        await updateThemePreview(S.theme?.id || '', S.scheme || 'auto', S.colorOverrides || {});
         toast(applied ? "Back to stock Spotify" : `${p.name} applied`);
       };
       return h("div", { class: "card" + (applied ? " applied" : "") },
@@ -216,13 +235,13 @@
       h("div", {},
         h("div", { class: "state live" }, S.enabled ? "Applied live" : "Engine off"),
         h("h2", {}, t.name),
-        names.length > 1 ? h("div", { class: "scheme-chips" }, ...names.slice(0, 8).map((n) => h("button", {
-          class: "chip" + ((S.scheme || names[0]) === n ? " on" : ""),
-          onclick: async () => { S.scheme = n; S.colorOverrides = {}; await save(); renderCurrentTheme(); renderColors(); },
-        }, n))) : null),
+      names.length > 1 ? h("div", { class: "scheme-chips" }, ...names.slice(0, 8).map((n) => h("button", {
+        class: "chip" + ((S.scheme || names[0]) === n ? " on" : ""),
+        onclick: async () => { S.scheme = n; S.colorOverrides = {}; await save(); renderCurrentTheme(); renderColors(); await updateThemePreview(S.theme?.id || '', n, S.colorOverrides || {}); },
+      }, n))) : null),
       h("div", { class: "now-actions" },
         h("button", { class: "btn ghost small", onclick: () => switchView("colors") }, "Edit Colors"),
-        h("button", { class: "btn link small", onclick: async () => { S.theme = null; S.scheme = null; S.colorOverrides = {}; await save(); renderThemes(); renderColors(); } }, "Remove"))));
+        h("button", { class: "btn link small", onclick: async () => { S.theme = null; S.scheme = null; S.colorOverrides = {}; await save(); renderThemes(); renderColors(); await updateThemePreview('', 'auto', {}); } }, "Remove"))));
   }
 
   async function installTheme(item) {
@@ -239,6 +258,7 @@
     S.colorOverrides = {};
     await save();
     renderThemes(); renderColors();
+    await updateThemePreview(S.theme.id, S.scheme || 'auto', S.colorOverrides || {});
     toast(`${item.name} applied`);
   }
 
@@ -246,8 +266,8 @@
     const applied = S.theme && S.theme.id === item.key;
     const btn = h("button", { class: "btn " + (applied ? "ghost" : "primary") + " small" }, applied ? "Remove" : "Apply");
     btn.onclick = () => applied
-      ? (S.theme = null, S.scheme = null, save().then(() => { renderThemes(); renderColors(); }))
-      : busy(btn, "Applying", () => installTheme(item).catch((e) => toast(e.message, true)));
+      ? (S.theme = null, S.scheme = null, save().then(async () => { renderThemes(); renderColors(); await updateThemePreview('', 'auto', {}); }))
+      : busy(btn, "Loading", () => installTheme(item).catch((e) => toast(`Could not install ${item.name}: ${e.message}`, true)));
     return h("div", { class: "card" + (applied ? " applied" : "") },
       mediaEl(item, () => {}),
       h("div", { class: "card-body" },
@@ -313,6 +333,7 @@
       S.colorOverrides = {};
       await save();
       renderThemes(); renderColors(); closeDrawer();
+      await updateThemePreview(S.theme.id, S.scheme, S.colorOverrides || {});
       toast("Imported color.ini applied");
     };
     openDrawer(h("h2", {}, "Import Spicetify color.ini"), h("div", { class: "field" }, h("label", {}, "Paste color.ini"), ta), applyBtn);
@@ -348,6 +369,7 @@
         row.classList.add("changed");
         applyMock(Core.resolvePalette(S));
         saveSoon();
+        updateThemePreview(S.theme?.id || '', S.scheme || 'auto', S.colorOverrides || {});
       };
       picker.addEventListener("input", () => setVal(picker.value.slice(1).toLowerCase()));
       hex.addEventListener("input", () => { const v = Core.normalizeHex(hex.value); if (v) setVal(v); });
@@ -357,7 +379,7 @@
     }));
     applyMock(palette);
   }
-  $("#reset-colors").onclick = async () => { S.colorOverrides = {}; await save(); renderColors(); toast("Color tweaks reset"); };
+  $("#reset-colors").onclick = async () => { S.colorOverrides = {}; await save(); renderColors(); await updateThemePreview(S.theme?.id || '', S.scheme || 'auto', {}); toast("Color tweaks reset"); };
 
   // ------------------------------------------------------------------ EXTENSIONS (with Explicit Consent & Crash Isolation)
   const extList = { items: [], page: 0, total: 0, loading: false };

@@ -53,6 +53,7 @@ class MainActivity : Activity(), PlayerHost.Ui {
     private lateinit var store: SpotShieldStore
     private lateinit var player: PlayerHost
     private lateinit var dash: WebView
+    private lateinit var iframeWebView: WebView
     private lateinit var fab: ImageButton
     private var dashLoaded = false
     private var pageHasSpotShieldButton = false
@@ -94,6 +95,12 @@ class MainActivity : Activity(), PlayerHost.Ui {
         setupDashboard(dash)
         dash.visibility = View.GONE
         root.addView(dash, FrameLayout.LayoutParams(-1, -1))
+
+        iframeWebView = WebView(this)
+        iframeWebView.id = View.generateViewId()
+        setupIframeWebView(iframeWebView)
+        iframeWebView.visibility = View.GONE
+        root.addView(iframeWebView, FrameLayout.LayoutParams(-1, -1))
 
         fab = createFab().also { btn ->
             val lp = FrameLayout.LayoutParams(dp(40), dp(40), Gravity.TOP or Gravity.END).apply {
@@ -242,6 +249,90 @@ class MainActivity : Activity(), PlayerHost.Ui {
         }
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupIframeWebView(web: WebView) {
+        val settings = web.settings
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = false
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        web.setBackgroundColor(Color.parseColor("#0D1510"))
+        web.addJavascriptInterface(DashboardBridge(), "DashboardBridge")
+
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                view?.evaluateJavascript(bridgeInjectionScript, null)
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val u = request.url ?: return true
+                val raw = u.toString()
+                if (WebViewPolicy.isHttpsUrl(raw)) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, u))
+                    } catch (_: Exception) {
+                    }
+                }
+                return true
+            }
+        }
+
+        web.loadUrl("https://open.spotify.com/")
+    }
+
+    private val bridgeInjectionScript = """
+        (function() {
+            if (window.__spotshieldInjected) return;
+            window.__spotshieldInjected = true;
+
+            window.__spotshieldAndroidApply = function(state, cssMap, remote) {
+                console.log('[SpotShield] applyLayoutMode received', state);
+                if (window.SpotShieldCore && window.SpotShieldCore.compilePayload) {
+                    var payload = window.SpotShieldCore.compilePayload(state, cssMap);
+                    if (payload && payload.cssVariables) {
+                        var styleEl = document.getElementById('spotshield-theme');
+                        if (!styleEl) {
+                            styleEl = document.createElement('style');
+                            styleEl.id = 'spotshield-theme';
+                            document.head.appendChild(styleEl);
+                        }
+                        var css = '';
+                        for (var key in payload.cssVariables) {
+                            css += key + ': ' + payload.cssVariables[key] + ';';
+                        }
+                        styleEl.textContent = ':root {' + css + '}';
+                    }
+                }
+            };
+
+            window.__spotshieldRequestCssMap = function() {
+                console.log('[SpotShield] ensureCssMap requested');
+                if (window.DashboardBridge && window.DashboardBridge.postMessage) {
+                    window.DashboardBridge.postMessage(JSON.stringify({ type: 'cssMapResponse', cssMap: window.__spotshieldCssMap || {} }));
+                }
+            };
+
+            if (window.DashboardBridge) return;
+            window.DashboardBridge = {
+                postMessage: function(message) {
+                    if (window.DashboardBridge && window.DashboardBridge.onMessage) {
+                        window.DashboardBridge.onMessage(message);
+                    } else {
+                        window.__spotshieldQueue = window.__spotshieldQueue || [];
+                        window.__spotshieldQueue.push(message);
+                    }
+                }
+            };
+            if (window.__spotshieldQueue) {
+                window.__spotshieldQueue.forEach(function(msg) { window.DashboardBridge.onMessage(msg); });
+                window.__spotshieldQueue = [];
+            }
+        })();
+    """.trimIndent()
+
     override fun showDashboard(show: Boolean) {
         if (show && !dashLoaded) {
             dashLoaded = true
@@ -388,11 +479,23 @@ class MainActivity : Activity(), PlayerHost.Ui {
                         JSONObject().put("ok", true).toString()
                     }
                     "applyLayoutMode" -> {
-                        main.post { player.reload(forceReload = false) }
+                        val payload = msg.optJSONObject("payload")
+                        main.post { player.dispatchCommand("applyLayoutMode", payload) }
+                        if (payload != null) {
+                            main.post {
+                                val js = "window.__spotshieldAndroidApply && window.__spotshieldAndroidApply(" +
+                                    JSONObject().put("themeId", payload.optString("themeId", "")).put("colorScheme", payload.optString("colorScheme", "auto")).put("colorOverrides", payload.optJSONObject("colorOverrides") ?: JSONObject()).toString() +
+                                    ");"
+                                iframeWebView.evaluateJavascript(js, null)
+                            }
+                        }
                         JSONObject().put("ok", true).toString()
                     }
                     "ensureCssMap" -> {
-                        ensureCssMap(force = msg.optBoolean("force", false))
+                        main.post { player.dispatchCommand("ensureCssMap", msg.optJSONObject("payload")) }
+                        main.post {
+                            iframeWebView.evaluateJavascript("window.__spotshieldRequestCssMap && window.__spotshieldRequestCssMap();", null)
+                        }
                         JSONObject().put("ok", true).toString()
                     }
                     "appInfo" -> {
