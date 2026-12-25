@@ -4,9 +4,9 @@ Thank you for helping improve SpotShield Web! Please follow these architectural,
 
 ## Branch Workflow
 
-- Feature and bugfix pull requests must target `Development`.
-- Releases merge cleanly from `Development` into `main`.
-- All required GitHub Actions status checks (`SpotShield JS Runtime and Security Scan`, `SpotShield Android Build and Lint`) must pass before merging.
+- Open pull requests targeting `main` (the Kotlin shell) or `feat/react-native` (the React Native `0.89.1` Android shell).
+- Keep commits linear and clean (`git rebase main` instead of redundant merge commits).
+- Required GitHub Actions checks (`SpotShield JS Runtime and Security Scan`, `SpotShield Android Build and Lint`, and `RN Verify & Debug APK` when touching `react-native/`) must pass before merging.
 
 ## Engineering & Integrity Rules
 

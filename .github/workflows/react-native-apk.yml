@@ -77,11 +77,11 @@ jobs:
       - name: Security scan
         run: node scripts/security-scan.mjs
 
-      - name: Build React Native debug APK
+      - name: Build React Native debug APK and ProGuard release check
         working-directory: react-native/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleDebug assembleRelease
 
       - name: Stage APK artifact
         run: |

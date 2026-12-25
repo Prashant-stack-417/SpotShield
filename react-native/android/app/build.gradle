@@ -102,9 +102,15 @@ android {
         applicationId "com.spotshield.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "3.0.0"
+        versionCode 4
+        versionName "3.1.0"
         manifestPlaceholders = [usesCleartextTraffic: "false"]
+        def requestedAbis = (project.findProperty("spotshieldAbis") ?: "").toString().trim()
+        if (!requestedAbis.isEmpty()) {
+            ndk {
+                abiFilters(*requestedAbis.split(",").collect { it.trim() }.findAll { !it.isEmpty() })
+            }
+        }
     }
     buildFeatures {
         buildConfig true

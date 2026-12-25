@@ -45,7 +45,7 @@ const mockBridge: SpotShieldNativeApi = {
     }
   },
   getAppInfo: async () => ({
-    version: '3.0.0',
+    version: '3.1.0',
     androidApi: 36,
     deviceModel: Platform.OS === 'android' ? 'Android' : 'Preview',
     batteryUnrestricted: false,
@@ -54,7 +54,7 @@ const mockBridge: SpotShieldNativeApi = {
   }),
   playerCommand: async () => false,
   reloadPlayer: async () => false,
-  getDiagnostics: async () => 'SpotShield Web 3.0.0 (native bridge unavailable)',
+  getDiagnostics: async () => 'SpotShield Web 3.1.0 (native bridge unavailable)',
   getPlaybackAudit: async () => '{}',
   getTrackState: async () => '{}',
   ensureCssMap: async () => ({ok: false, entries: 0}),

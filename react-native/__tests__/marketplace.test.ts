@@ -1,4 +1,9 @@
-import {isSafeHttpsUrl, rawFromGithubUrl} from '../src/services/marketplace';
+import {
+  buildTopicSearchUrl,
+  installThemeFromUrl,
+  isSafeHttpsUrl,
+  rawFromGithubUrl,
+} from '../src/services/marketplace';
 import {SpotShieldBridge} from '../src/native/SpotShieldBridge';
 
 describe('marketplace helpers', () => {
@@ -12,6 +17,20 @@ describe('marketplace helpers', () => {
     expect(isSafeHttpsUrl('https://raw.githubusercontent.com/a/b/main/x.js')).toBe(true);
     expect(isSafeHttpsUrl('http://example.com/x.js')).toBe(false);
     expect(isSafeHttpsUrl('javascript:alert(1)')).toBe(false);
+  });
+
+  test('builds sanitized GitHub topic search URL', () => {
+    expect(buildTopicSearchUrl('theme', 'oled!')).toBe(
+      'https://api.github.com/search/repositories?q=oled%20topic%3Aspicetify-themes&sort=stars&order=desc&per_page=12',
+    );
+    expect(buildTopicSearchUrl('extension', '')).toContain('topic%3Aspicetify-extensions');
+  });
+
+  test('installThemeFromUrl rejects non-HTTPS URLs and empty input', async () => {
+    await expect(installThemeFromUrl('Bad', '', '', '')).rejects.toThrow(/https:\/\//i);
+    await expect(
+      installThemeFromUrl('Bad', 'http://example.com/user.css', '', ''),
+    ).rejects.toThrow(/https:\/\//i);
   });
 
   test('SpotShieldBridge falls back safely in non-native environments', async () => {

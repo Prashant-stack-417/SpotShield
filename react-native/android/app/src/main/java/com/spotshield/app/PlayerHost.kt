@@ -69,6 +69,7 @@ class PlayerHost private constructor(activity: Activity) {
         fun onOpenDashboardRequested()
         fun onStateChanged(stateJson: String)
         fun onOverlayStateChanged(open: Boolean)
+        fun onRendererGone(didCrash: Boolean)
     }
 
     private val appContext: Context = activity.applicationContext
@@ -286,7 +287,18 @@ class PlayerHost private constructor(activity: Activity) {
             }
 
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                Log.w(TAG, "Spotify WebView renderer exited")
+                val crashed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    detail?.didCrash() ?: false
+                } else {
+                    false
+                }
+                Log.w(TAG, "Spotify WebView renderer exited (didCrash=$crashed)")
+                lastExtensionError = "Spotify WebView renderer exited (didCrash=$crashed). Restart app to recover."
+                playerPort?.close()
+                playerPort = null
+                handshakeInProgress = false
+                handshakeConfirmed = false
+                main.post { listener?.onRendererGone(crashed) }
                 return true
             }
         }
