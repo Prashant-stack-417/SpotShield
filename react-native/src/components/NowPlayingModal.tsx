@@ -185,7 +185,9 @@ export function NowPlayingModal({
             <View style={styles.controls}>
               <TouchableOpacity
                 disabled={!canShuffle}
-                onPress={() => onCommand('shuffle')}
+                onPress={() =>
+                  onCommand(audit.shuffleEnabled ? 'cmd-shuffle-off' : 'cmd-shuffle-on')
+                }
                 accessibilityLabel="Toggle shuffle"
                 style={[styles.ctrlBtn, !canShuffle && styles.dim]}>
                 <Text
@@ -218,7 +220,7 @@ export function NowPlayingModal({
               </TouchableOpacity>
               <TouchableOpacity
                 disabled={!canRepeat}
-                onPress={() => onCommand('repeat')}
+                onPress={() => onCommand(`cmd-repeat-${(audit.repeatMode + 1) % 3}`)}
                 accessibilityLabel="Cycle repeat"
                 style={[styles.ctrlBtn, !canRepeat && styles.dim]}>
                 <Text

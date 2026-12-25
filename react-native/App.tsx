@@ -107,7 +107,7 @@ function SpotShieldShell() {
 
   const openLikedSongs = useCallback(async () => {
     setDashOpen(false);
-    await SpotShieldBridge.playerCommand('cmd-open-liked');
+    await SpotShieldBridge.playerCommand('openLikedSongs');
   }, []);
 
   const renderTabContent = () => {
