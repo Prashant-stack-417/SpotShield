@@ -8,7 +8,7 @@
 
 - Device: **OnePlus 11** running OxygenOS (no root, no Shizuku, no modified native `com.spotify.music`).
 - Account: Real **Spotify Free** account.
-- Build under test: `release/SpotShield-Web-debug.apk`.
+- Build under test: `release/Spotify.apk`.
 - Network: Stable Wi-Fi or 5G mobile data.
 
 ---

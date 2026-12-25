@@ -173,28 +173,32 @@
   // ------------------------------------------------------------------ THEMES
   const themeList = { official: [], community: [], page: 0, total: 0, loading: false };
 
-  async function updateThemePreview(themeId, colorScheme, colorOverrides) {
-    const iframe = document.getElementById('theme-preview');
-    const placeholder = document.getElementById('preview-placeholder');
-    
-    if (!iframe.contentWindow) {
-      iframe.style.display = 'block';
-      placeholder.style.display = 'none';
-      await new Promise(resolve => iframe.onload = resolve);
-    }
-    
-    try {
-      await api.runtime.sendMessage({ type: 'applyLayoutMode', themeId, colorScheme, colorOverrides });
-      await api.runtime.sendMessage({ type: 'ensureCssMap' });
-    } catch (err) {
-      console.error('Theme preview failed:', err);
-    }
-  }
-
   function renderBuiltinPresets() {
-    // Built-in presets are now rendered as static HTML buttons in the theme-presets section
-    // This function intentionally left empty to avoid duplication
-    $("#builtin-themes").replaceChildren();
+    $("#builtin-themes").replaceChildren(...Core.BUILTIN_PRESETS.map((p) => {
+      const applied = S.theme && S.theme.id === "builtin:" + p.id;
+      const schemeName = Object.keys(p.schemes)[0];
+      const pal = Object.assign({}, Core.BASE_COLORS, p.schemes[schemeName]);
+      const swatchBar = h("div", { style: { display: "flex", gap: "4px", marginTop: "6px" } },
+        ...["main", "card", "button", "text"].map((k) => h("span", { style: { width: "18px", height: "18px", borderRadius: "4px", background: "#" + pal[k], border: "1px solid rgba(255,255,255,.2)" } })));
+      const btn = h("button", { class: "btn " + (applied ? "ghost" : "primary") + " small" }, applied ? "Remove" : "Apply");
+      btn.onclick = async () => {
+        if (applied) { S.theme = null; S.scheme = null; S.colorOverrides = {}; }
+        else {
+          S.theme = { id: "builtin:" + p.id, name: p.name, builtIn: true, css: "", schemes: p.schemes, scripts: [], installedAt: Date.now() };
+          S.scheme = schemeName;
+          S.colorOverrides = {};
+        }
+        await save();
+        renderThemes(); renderColors();
+        toast(applied ? "Back to stock Spotify" : `${p.name} applied`);
+      };
+      return h("div", { class: "card" + (applied ? " applied" : "") },
+        h("div", { class: "card-body", style: { background: "var(--surface)", padding: "12px", borderRadius: "var(--r-md)", border: "1px solid var(--border)" } },
+          h("div", { class: "card-title" }, h("span", {}, p.name), applied ? h("span", { class: "state live" }, "Applied") : null),
+          h("div", { class: "card-desc" }, p.description),
+          swatchBar,
+          h("div", { class: "card-actions" }, btn)));
+    }));
   }
 
   function renderCurrentTheme() {
@@ -203,28 +207,22 @@
       box.replaceChildren(h("div", { class: "now" },
         h("div", { class: "now-art" }, placeholder("Stock")),
         h("div", {}, h("div", { class: "muted small" }, "Active Theme"), h("h2", {}, "Stock Spotify"), h("div", { class: "muted small" }, "Pick a built-in preset or Marketplace theme below."))));
-      document.querySelectorAll('.theme-preset').forEach(b => b.classList.remove('active'));
       return;
     }
     const t = S.theme;
     const names = Object.keys(t.schemes || {});
-    
-    // Sync static theme preset buttons
-    const themeId = t.id?.replace('builtin:', '') || '';
-    document.querySelectorAll('.theme-preset').forEach(b => b.classList.toggle('active', b.dataset.themeId === themeId));
-    
     box.replaceChildren(h("div", { class: "now" },
       h("div", { class: "now-art" }, t.preview ? h("img", { src: t.preview, alt: "" }) : placeholder(t.name)),
       h("div", {},
         h("div", { class: "state live" }, S.enabled ? "Applied live" : "Engine off"),
         h("h2", {}, t.name),
-      names.length > 1 ? h("div", { class: "scheme-chips" }, ...names.slice(0, 8).map((n) => h("button", {
-        class: "chip" + ((S.scheme || names[0]) === n ? " on" : ""),
-        onclick: async () => { S.scheme = n; S.colorOverrides = {}; await save(); renderCurrentTheme(); renderColors(); await updateThemePreview(S.theme?.id || '', n, S.colorOverrides || {}); },
-      }, n))) : null),
+        names.length > 1 ? h("div", { class: "scheme-chips" }, ...names.slice(0, 8).map((n) => h("button", {
+          class: "chip" + ((S.scheme || names[0]) === n ? " on" : ""),
+          onclick: async () => { S.scheme = n; S.colorOverrides = {}; await save(); renderCurrentTheme(); renderColors(); },
+        }, n))) : null),
       h("div", { class: "now-actions" },
         h("button", { class: "btn ghost small", onclick: () => switchView("colors") }, "Edit Colors"),
-        h("button", { class: "btn link small", onclick: async () => { S.theme = null; S.scheme = null; S.colorOverrides = {}; await save(); renderThemes(); renderColors(); await updateThemePreview('', 'auto', {}); } }, "Remove"))));
+        h("button", { class: "btn link small", onclick: async () => { S.theme = null; S.scheme = null; S.colorOverrides = {}; await save(); renderThemes(); renderColors(); } }, "Remove"))));
   }
 
   async function installTheme(item) {
@@ -241,7 +239,6 @@
     S.colorOverrides = {};
     await save();
     renderThemes(); renderColors();
-    await updateThemePreview(S.theme.id, S.scheme || 'auto', S.colorOverrides || {});
     toast(`${item.name} applied`);
   }
 
@@ -249,8 +246,8 @@
     const applied = S.theme && S.theme.id === item.key;
     const btn = h("button", { class: "btn " + (applied ? "ghost" : "primary") + " small" }, applied ? "Remove" : "Apply");
     btn.onclick = () => applied
-      ? (S.theme = null, S.scheme = null, save().then(async () => { renderThemes(); renderColors(); await updateThemePreview('', 'auto', {}); }))
-      : busy(btn, "Loading", () => installTheme(item).catch((e) => toast(`Could not install ${item.name}: ${e.message}`, true)));
+      ? (S.theme = null, S.scheme = null, save().then(() => { renderThemes(); renderColors(); }))
+      : busy(btn, "Applying", () => installTheme(item).catch((e) => toast(e.message, true)));
     return h("div", { class: "card" + (applied ? " applied" : "") },
       mediaEl(item, () => {}),
       h("div", { class: "card-body" },
@@ -316,67 +313,12 @@
       S.colorOverrides = {};
       await save();
       renderThemes(); renderColors(); closeDrawer();
-      await updateThemePreview(S.theme.id, S.scheme, S.colorOverrides || {});
       toast("Imported color.ini applied");
     };
     openDrawer(h("h2", {}, "Import Spicetify color.ini"), h("div", { class: "field" }, h("label", {}, "Paste color.ini"), ta), applyBtn);
   };
   $("#theme-search").addEventListener("input", debounce(renderThemes, 120));
   $("#more-themes").onclick = (e) => busy(e.currentTarget, "Loading", loadCommunityThemes);
-
-  function setupThemeSelection() {
-    document.querySelectorAll('.theme-preset').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const themeId = btn.dataset.themeId;
-        selectTheme(themeId);
-      });
-    });
-
-    document.getElementById('color-scheme').addEventListener('change', (e) => {
-      selectColorScheme(e.target.value);
-    });
-  }
-
-  async function selectTheme(themeId) {
-    document.querySelectorAll('.theme-preset').forEach(b => b.classList.remove('active'));
-    document.querySelector(`[data-theme-id="${themeId}"]`)?.classList.add('active');
-
-    const preset = Core.BUILTIN_PRESETS.find(p => p.id === themeId);
-    if (preset) {
-      const schemeName = Object.keys(preset.schemes)[0];
-      S.theme = { id: "builtin:" + preset.id, name: preset.name, builtIn: true, css: "", schemes: preset.schemes, scripts: [], installedAt: Date.now() };
-      S.scheme = schemeName;
-      S.colorOverrides = {};
-      await save();
-      renderThemes(); renderColors();
-      
-      // Send to native bridge for persistence and player update
-      await api.runtime.sendMessage({ 
-        type: 'setTheme', 
-        payload: { themeId: S.theme.id, colorScheme: S.scheme, colorOverrides: S.colorOverrides } 
-      });
-    }
-  }
-
-  async function selectColorScheme(scheme) {
-    const themeId = document.querySelector('.theme-preset.active')?.dataset.themeId || 'spotshield_classic';
-    const preset = Core.BUILTIN_PRESETS.find(p => p.id === themeId);
-    if (preset && preset.schemes[scheme]) {
-      S.scheme = scheme;
-      S.colorOverrides = {};
-      await save();
-      renderColors(); renderCurrentTheme();
-      
-      // Send to native bridge for persistence and player update
-      await api.runtime.sendMessage({ 
-        type: 'setColorScheme', 
-        payload: { scheme } 
-      });
-    }
-  }
-
-  // Initialize theme selection on boot
-  setupThemeSelection();
 
   // ------------------------------------------------------------------ COLORS
   function applyMock(palette) {
@@ -393,11 +335,6 @@
     $("#scheme-list").replaceChildren(...(names.length
       ? names.map((n) => h("button", { class: "chip" + ((S.scheme || names[0]) === n ? " on" : ""), onclick: async () => { S.scheme = n; S.colorOverrides = {}; await save(); renderColors(); renderCurrentTheme(); } }, n))
       : [h("span", { class: "muted small" }, "Editing base color tokens.")]));
-    
-    // Sync color scheme selector
-    const schemeSelect = document.getElementById('color-scheme');
-    if (schemeSelect) schemeSelect.value = S.scheme || 'auto';
-    
     const palette = Core.resolvePalette(S);
     const base = Core.resolvePalette(Object.assign({}, S, { colorOverrides: {} }));
     $("#palette").replaceChildren(...Core.COLOR_ORDER.map((k) => {
@@ -411,7 +348,6 @@
         row.classList.add("changed");
         applyMock(Core.resolvePalette(S));
         saveSoon();
-        updateThemePreview(S.theme?.id || '', S.scheme || 'auto', S.colorOverrides || {});
       };
       picker.addEventListener("input", () => setVal(picker.value.slice(1).toLowerCase()));
       hex.addEventListener("input", () => { const v = Core.normalizeHex(hex.value); if (v) setVal(v); });
@@ -421,7 +357,7 @@
     }));
     applyMock(palette);
   }
-  $("#reset-colors").onclick = async () => { S.colorOverrides = {}; await save(); renderColors(); await updateThemePreview(S.theme?.id || '', S.scheme || 'auto', {}); toast("Color tweaks reset"); };
+  $("#reset-colors").onclick = async () => { S.colorOverrides = {}; await save(); renderColors(); toast("Color tweaks reset"); };
 
   // ------------------------------------------------------------------ EXTENSIONS (with Explicit Consent & Crash Isolation)
   const extList = { items: [], page: 0, total: 0, loading: false };
@@ -477,11 +413,6 @@
     const consentedIds = Array.isArray(S.safety.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
     const consented = !!ext.consented || consentedIds.includes(ext.id);
     const crashed = !!ext.lastError;
-    
-    // Determine risk level from risks array or permissions
-    const riskLevel = ext.riskLevel || calculateRiskLevel(ext.risks, ext.permissions);
-    const riskClass = "risk-" + riskLevel;
-    
     const sw = h("input", { type: "checkbox", class: "switch", checked: !!(ext.enabled && consented) });
     sw.onchange = async () => {
       if (sw.checked && !consented) {
@@ -510,37 +441,17 @@
           ? h("span", { class: "state live" }, "Active")
           : h("span", { class: "state" }, "Off");
 
-    const riskBadge = h("span", { class: "risk-badge " + riskClass }, riskLevel);
     const codeLen = String(ext.code || "").length;
-    return h("div", { class: "extension-item", "data-ext-id": ext.id, role: "listitem" },
-      h("div", { class: "extension-info" },
-        h("h4", {}, ext.name || "Extension"),
-        h("p", { class: "extension-desc" }, ext.description || "No description"),
-        h("span", { class: "extension-version" }, `v${ext.version || "1.0.0"}`),
-        riskBadge
-      ),
-      h("div", { class: "extension-controls" },
-        ext.enabled && consented
-          ? h("button", { class: "toggle enabled", "aria-pressed": "true", "data-action": "disable" }, "Enabled")
-          : h("button", { class: "toggle disabled", "aria-pressed": "false", "data-action": "enable" }, "Disabled"),
-        !consented && !ext.enabled
-          ? h("button", { class: "consent-btn", "data-action": "consent" }, "Grant Permission")
-          : null
-      )
-    );
-  }
-
-  function calculateRiskLevel(risks, permissions) {
-    if (!risks || !risks.length) {
-      // Check permissions for risk indicators
-      const highRiskPerms = ["network", "cookies", "storage", "tabs", "scripting"];
-      const hasHighRisk = permissions?.some(p => highRiskPerms.includes(p));
-      return hasHighRisk ? "medium" : "low";
-    }
-    // If there are risks, classify as medium or high
-    const highRiskKeywords = ["crypto miner", "encoded blob", "obfuscated", "browser-extension APIs", "runtime internals"];
-    const hasHighRisk = risks.some(r => highRiskKeywords.some(k => r.toLowerCase().includes(k.toLowerCase())));
-    return hasHighRisk ? "high" : "medium";
+    return h("div", { class: "row" },
+      h("div", { class: "grow" },
+        h("div", { class: "title" }, ext.name || "Extension", statusBadge),
+        h("div", { class: "sub" }, `v${ext.version || "1.0.0"} · ${(codeLen / 1024).toFixed(1)} KB${crashed ? " · " + ext.lastError : ""}`)),
+      h("div", { class: "actions" },
+        h("button", { class: "btn link small", onclick: async () => {
+          S.extensions = S.extensions.filter((x) => x !== ext);
+          await save(); renderExtensions();
+        } }, "Remove"),
+        sw));
   }
 
   async function installExtensionFromMarket(item) {
@@ -552,15 +463,11 @@
       S.safety = S.safety || {};
       S.safety.consentedExtensionIds = Array.isArray(S.safety.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
       const existing = S.extensions.find((e) => e.id === item.key);
-      const scan = Pkg.detectPermissions(code || "");
-      const riskLevel = calculateRiskLevel(scan.risks, scan.used);
       const ext = {
         id: item.key, name: item.name, description: item.description || "", code, enabled: true, consented: true,
         version: "1.0.0", permissions: perms, url: item.url || url,
         source: { owner: item.owner, repo: item.repo, branch: item.branch, path: item.main, url },
         installedAt: Date.now(),
-        riskLevel,
-        risks: scan.risks,
       };
       if (existing) Object.assign(existing, ext); else S.extensions.push(ext);
       if (!S.safety.consentedExtensionIds.includes(ext.id)) S.safety.consentedExtensionIds.push(ext.id);
@@ -584,72 +491,8 @@
 
   function renderExtensions() {
     S.extensions = Array.isArray(S.extensions) ? S.extensions : [];
-    const container = $("#installed-exts");
-    container.className = "extensions-list";
-    container.setAttribute("role", "list");
-    container.setAttribute("aria-label", "Installed extensions");
-    container.replaceChildren(...(S.extensions.length ? S.extensions.map(installedRow)
+    $("#installed-exts").replaceChildren(...(S.extensions.length ? S.extensions.map(installedRow)
       : [empty("No extensions installed", "Install from Marketplace below or add a custom script.")]));
-    
-    // Attach event listeners for toggle and consent buttons
-    container.querySelectorAll('.toggle').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const extItem = e.target.closest('.extension-item');
-        const extId = extItem?.dataset.extId;
-        const action = e.target.dataset.action;
-        if (extId && action) toggleExtension(extId, action);
-      });
-    });
-    
-    container.querySelectorAll('.consent-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const extItem = e.target.closest('.extension-item');
-        const extId = extItem?.dataset.extId;
-        if (extId) requestConsent(extId);
-      });
-    });
-  }
-
-  async function toggleExtension(extId, action) {
-    const ext = S.extensions?.find(e => e.id === extId);
-    if (!ext) return;
-    
-    if (action === 'enable') {
-      const consentedIds = Array.isArray(S.safety?.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
-      if (!consentedIds.includes(extId)) {
-        // Show consent drawer
-        openConsentDrawer(ext, async (perms) => {
-          ext.consented = true;
-          ext.permissions = perms;
-          ext.enabled = true;
-          S.safety.consentedExtensionIds = Array.isArray(S.safety.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
-          if (!S.safety.consentedExtensionIds.includes(extId)) S.safety.consentedExtensionIds.push(extId);
-          await save(); renderExtensions();
-          reloadActionToast(`${ext.name} enabled.`);
-        });
-        return;
-      }
-    }
-    
-    ext.enabled = action === 'enable';
-    await save(); renderExtensions();
-    reloadActionToast(`${ext.name} ${ext.enabled ? "enabled" : "disabled"}.`);
-  }
-
-  async function requestConsent(extId) {
-    const ext = S.extensions?.find(e => e.id === extId);
-    if (!ext) return;
-    
-    openConsentDrawer(ext, async (perms) => {
-      ext.consented = true;
-      ext.permissions = perms;
-      ext.enabled = true;
-      S.safety.consentedExtensionIds = Array.isArray(S.safety.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
-      if (!S.safety.consentedExtensionIds.includes(extId)) S.safety.consentedExtensionIds.push(extId);
-      await save(); renderExtensions();
-      reloadActionToast(`${ext.name} enabled.`);
-    });
-  }
     const items = filterItems(extList.items, $("#ext-search").value);
     if (extList.page) $("#market-exts").replaceChildren(...(items.length ? items.map(extCard) : [empty("No matching extensions")]));
     $("#ext-count").textContent = extList.items.length ? `${extList.items.length} loaded` : "";
@@ -737,10 +580,8 @@
           S.extensions = Array.isArray(S.extensions) ? S.extensions : [];
           S.safety = S.safety || {};
           S.safety.consentedExtensionIds = Array.isArray(S.safety.consentedExtensionIds) ? S.safety.consentedExtensionIds : [];
-          const scan = Pkg.detectPermissions(code);
-          const riskLevel = calculateRiskLevel(scan.risks, scan.used);
           const id = Core.uid("ext");
-          S.extensions.push({ id, name: nm, code, enabled: true, consented: true, version: "1.0.0", permissions: perms, source, installedAt: Date.now(), riskLevel, risks: scan.risks });
+          S.extensions.push({ id, name: nm, code, enabled: true, consented: true, version: "1.0.0", permissions: perms, source, installedAt: Date.now() });
           S.safety.consentedExtensionIds.push(id);
           await save(); renderExtensions();
           reloadActionToast(`${nm} added.`);
@@ -752,114 +593,6 @@
 
   // ------------------------------------------------------------------ SNIPPETS & CUSTOM CSS
   let marketSnippets = [];
-  
-  async function loadSnippetsEditor() {
-    const response = await api.runtime.sendMessage({ type: 'getSnippets', payload: {} });
-    document.getElementById('snippets-editor').value = response.snippets || '';
-  }
-  
-  async function loadCustomCSSEditor() {
-    const response = await api.runtime.sendMessage({ type: 'getCustomCSS', payload: {} });
-    document.getElementById('custom-css-editor').value = response.customCSS || '';
-  }
-  
-  async function saveSnippets() {
-    const content = document.getElementById('snippets-editor').value;
-    await api.runtime.sendMessage({ type: 'setSnippets', payload: { snippets: content } });
-    await api.runtime.sendMessage({ type: 'applySnippets', payload: { snippets: content } });
-    toast('Snippets saved and applied');
-  }
-  
-  async function saveCustomCSS() {
-    const content = document.getElementById('custom-css-editor').value;
-    await api.runtime.sendMessage({ type: 'setCustomCSS', payload: { customCSS: content } });
-    await api.runtime.sendMessage({ type: 'applyCustomCSS', payload: { customCSS: content } });
-    toast('Custom CSS saved and applied');
-  }
-  
-  async function loadSettings() {
-    const response = await api.runtime.sendMessage({ type: 'getSettings', payload: {} });
-    const s = response.settings;
-    document.getElementById('user-agent-mode').value = s.userAgentMode || 'mobile';
-    document.getElementById('safe-mode-toggle').ariaChecked = s.safeMode || false;
-    document.getElementById('safe-mode-toggle').textContent = s.safeMode ? 'On' : 'Off';
-    document.getElementById('hide-banners-toggle').ariaChecked = s.hideUpgradeBanners || false;
-    document.getElementById('hide-banners-toggle').textContent = s.hideUpgradeBanners ? 'On' : 'Off';
-  }
-  
-  function setupSettingsListeners() {
-    document.getElementById('user-agent-mode').addEventListener('change', (e) => {
-      api.runtime.sendMessage({ type: 'setUserAgentMode', payload: { mode: e.target.value } });
-    });
-    
-    document.getElementById('safe-mode-toggle').addEventListener('click', (e) => {
-      const enabled = e.target.ariaChecked === 'false';
-      e.target.ariaChecked = enabled;
-      e.target.textContent = enabled ? 'On' : 'Off';
-      api.runtime.sendMessage({ type: 'setSafeMode', payload: { enabled } });
-    });
-    
-    document.getElementById('hide-banners-toggle').addEventListener('click', (e) => {
-      const enabled = e.target.ariaChecked === 'false';
-      e.target.ariaChecked = enabled;
-      e.target.textContent = enabled ? 'On' : 'Off';
-      api.runtime.sendMessage({ type: 'setHideUpgradeBanners', payload: { enabled } });
-    });
-    
-    document.getElementById('export-backup').addEventListener('click', async () => {
-      const response = await api.runtime.sendMessage({ type: 'exportBackup', payload: {} });
-      downloadJSON(response.backup, 'spotshield-backup.json');
-    });
-    
-    document.getElementById('import-backup').addEventListener('click', () => {
-      document.getElementById('backup-file-input').click();
-    });
-    
-    document.getElementById('backup-file-input').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const text = await file.text();
-      try {
-        const backup = JSON.parse(text);
-        await api.runtime.sendMessage({ type: 'importBackup', payload: { backup } });
-        toast('Backup imported successfully');
-        await loadSettings();
-      } catch (err) {
-        toast('Invalid backup file: ' + err.message, 'error');
-      }
-    });
-    
-    document.getElementById('reset-defaults').addEventListener('click', async () => {
-      if (!confirm('Reset all settings to defaults? This clears theme, colors, snippets, CSS, and playback prefs. Extensions will be kept.')) return;
-      await api.runtime.sendMessage({ type: 'resetDefaults', payload: {} });
-      toast('Defaults restored');
-      await loadSettings();
-      // Refresh other panels
-      loadSnippetsEditor();
-      loadCustomCSSEditor();
-    });
-  }
-  
-  function downloadJSON(data, filename) {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-  
-  function setupPanelSwitching() {
-    $$('[data-view]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const view = btn.dataset.view;
-        if (view === 'snippets') loadSnippetsEditor();
-        if (view === 'css') loadCustomCSSEditor();
-      });
-    });
-  }
-  
   function renderSnippets() {
     $("#my-snippets").replaceChildren(...(S.snippets.length ? S.snippets.map((sn) => {
       const sw = h("input", { type: "checkbox", class: "switch", checked: sn.enabled });
@@ -902,13 +635,6 @@
     openDrawer(h("h2", {}, "New CSS Snippet"), h("div", { class: "field" }, h("label", {}, "Title"), t), h("div", { class: "field" }, h("label", {}, "CSS"), c), b);
   };
 
-  // Snippets editor save button
-  $("#save-snippets")?.addEventListener("click", saveSnippets);
-  
-  // Custom CSS editor save button
-  $("#save-custom-css")?.addEventListener("click", saveCustomCSS);
-  
-  // Custom CSS editor (legacy) - keep for backward compatibility
   const cssBox = $("#custom-css");
   function cssChrome() {
     const lines = (cssBox.value.match(/\n/g) || []).length + 1;
@@ -917,22 +643,6 @@
   }
   const cssSave = debounce(async () => { S.customCSS = cssBox.value; await save(); $("#css-status").textContent = "Saved live"; }, 300);
   cssBox.addEventListener("input", () => { $("#css-status").textContent = "Saving…"; cssChrome(); cssSave(); });
-  
-  // New custom CSS editor
-  const newCssBox = $("#custom-css-editor");
-  function newCssChrome() {
-    const lines = (newCssBox.value.match(/\n/g) || []).length + 1;
-    $("#css-gutter").textContent = Array.from({ length: lines }, (_, i) => i + 1).join("\n");
-    $("#css-meta").textContent = `${lines} lines`;
-  }
-  const newCssSave = debounce(async () => { 
-    S.customCSS = newCssBox.value; 
-    await save(); 
-    await api.runtime.sendMessage({ type: 'setCustomCSS', payload: { customCSS: newCssBox.value } });
-    await api.runtime.sendMessage({ type: 'applyCustomCSS', payload: { customCSS: newCssBox.value } });
-    $("#css-status").textContent = "Saved live"; 
-  }, 300);
-  newCssBox.addEventListener("input", () => { $("#css-status").textContent = "Saving…"; newCssChrome(); newCssSave(); });
 
   // ------------------------------------------------------------------ SETTINGS & DIAGNOSTICS
   function renderSettings() {
@@ -1060,9 +770,8 @@
     $$(".view").forEach((v) => v.classList.toggle("active", v.dataset.view === name));
     if (name === "themes" && !loaded.themes) { loaded.themes = 1; loadOfficialThemes(); loadCommunityThemes(); }
     if (name === "extensions" && !loaded.ext) { loaded.ext = 1; loadExtensions(); }
-    if (name === "snippets") { loadSnippetsEditor(); }
-    if (name === "css") { loadCustomCSSEditor(); }
-    if (name === "settings") { refreshDiagnostics(); refreshPlaybackAudit(); loadSettings(); }
+    if (name === "snippets" && !loaded.snip) { loaded.snip = 1; loadSnippets(); }
+    if (name === "settings") { refreshDiagnostics(); refreshPlaybackAudit(); }
     for (const fn of viewHooks[name] || []) { try { fn(); } catch {} }
   }
   $$(".nav button").forEach((b) => b.addEventListener("click", () => switchView(b.dataset.view)));
@@ -1093,8 +802,6 @@
     const { state } = await api.storage.local.get(["state"]);
     S = Core.normalizeState(state);
     renderAll();
-    setupSettingsListeners();
-    setupPanelSwitching();
     const info = await api.runtime.sendMessage({ type: "appInfo" }).catch(() => null);
     if (info && info.version) $("#brand-ver").textContent = "v" + info.version;
     const requested = (location.hash || "").slice(1);

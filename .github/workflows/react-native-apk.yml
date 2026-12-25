@@ -1,0 +1,81 @@
+name: React Native Android APK
+
+on:
+  push:
+    branches:
+      - feat/react-native
+  pull_request:
+    branches:
+      - feat/react-native
+      - main
+    paths:
+      - "react-native/**"
+      - "core/**"
+      - "modules/**"
+      - "extension/**"
+      - "scripts/build-bundle.mjs"
+      - ".github/workflows/react-native-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  verify-and-build:
+    name: RN Verify & Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: react-native/package-lock.json
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Sync SpotShield bundle and shared assets
+        run: node scripts/build-bundle.mjs
+
+      - name: Install React Native dependencies
+        working-directory: react-native
+        run: npm ci --no-audit --no-fund
+
+      - name: TypeScript check
+        working-directory: react-native
+        run: npx tsc --noEmit
+
+      - name: Jest tests
+        working-directory: react-native
+        env:
+          CI: "true"
+        run: npm test
+
+      - name: Security scan
+        run: node scripts/security-scan.mjs
+
+      - name: Build React Native debug APK
+        working-directory: react-native/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Stage APK artifact
+        run: |
+          mkdir -p release
+          cp react-native/android/app/build/outputs/apk/debug/app-debug.apk release/Spotify.apk
+
+      - name: Upload Spotify.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spotify.apk
+          path: release/Spotify.apk
+          if-no-files-found: error

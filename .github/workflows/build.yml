@@ -41,11 +41,9 @@ jobs:
       - name: Prepare release artifact
         run: |
           mkdir -p release
-          cp app/build/outputs/apk/debug/app-debug.apk release/SpotShield-Web-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release/Spotify.apk
       - uses: actions/upload-artifact@v6
         with:
-          name: SpotShield-APK
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            release/SpotShield-Web-debug.apk
+          name: Spotify-APK
+          path: release/Spotify.apk
           if-no-files-found: error

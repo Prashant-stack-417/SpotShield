@@ -121,7 +121,7 @@ try {
 
     $releaseDir = "$project\release"
     New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
-    $outApk = "$releaseDir\SpotShield-Web-debug.apk"
+    $outApk = "$releaseDir\Spotify.apk"
     Copy-Item -LiteralPath $apk -Destination $outApk -Force
     Write-Host "BUILD SUCCESSFUL: $outApk" -ForegroundColor Green
 } finally {
