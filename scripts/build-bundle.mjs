@@ -18,6 +18,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const EXT_DIR = path.join(ROOT, "extension");
 const ASSETS_DIR = path.join(ROOT, "app", "src", "main", "assets");
 const RES_DIR = path.join(ROOT, "app", "src", "main", "res");
+const RN_DIR = path.join(ROOT, "react-native");
+const RN_ASSETS_DIR = path.join(RN_DIR, "android", "app", "src", "main", "assets");
+const RN_RES_DIR = path.join(RN_DIR, "android", "app", "src", "main", "res");
+const RN_SHARED_DIR = path.join(RN_DIR, "src", "shared");
 
 const PLAYER_CHUNKS = [
   "themes/core-colors.js",
@@ -219,11 +223,57 @@ function buildMipmapIcons() {
   }
 }
 
+function syncReactNativeTargets(playerPath) {
+  if (!fs.existsSync(RN_DIR)) return false;
+
+  // 1. Android player bundle & origin-isolated sandbox UI
+  fs.mkdirSync(RN_ASSETS_DIR, { recursive: true });
+  fs.copyFileSync(playerPath, path.join(RN_ASSETS_DIR, "spotshield-player.js"));
+
+  const rnUiDir = path.join(RN_ASSETS_DIR, "ui");
+  fs.rmSync(rnUiDir, { recursive: true, force: true });
+  fs.mkdirSync(path.join(rnUiDir, "compatibility"), { recursive: true });
+  const sandboxCopies = [
+    ["marketplace/ext-sandbox.html", "ext-sandbox.html"],
+    ["compatibility/extension-sandbox.js", "compatibility/extension-sandbox.js"],
+    ["compatibility/ext-sandbox-boot.js", "compatibility/ext-sandbox-boot.js"],
+  ];
+  for (const [srcRel, dstRel] of sandboxCopies) {
+    const src = path.join(EXT_DIR, srcRel);
+    const dst = path.join(rnUiDir, dstRel);
+    if (!fs.existsSync(src)) throw new Error(`Missing RN sandbox asset: ${srcRel}`);
+    fs.copyFileSync(src, dst);
+  }
+
+  // 2. Android launcher mipmap PNGs
+  const densities = [
+    ["mipmap-mdpi", 48],
+    ["mipmap-hdpi", 72],
+    ["mipmap-xhdpi", 96],
+    ["mipmap-xxhdpi", 144],
+    ["mipmap-xxxhdpi", 192],
+  ];
+  for (const [folder] of densities) {
+    const srcDir = path.join(RES_DIR, folder);
+    const dstDir = path.join(RN_RES_DIR, folder);
+    fs.mkdirSync(dstDir, { recursive: true });
+    fs.copyFileSync(path.join(srcDir, "ic_launcher.png"), path.join(dstDir, "ic_launcher.png"));
+    fs.copyFileSync(path.join(srcDir, "ic_launcher_round.png"), path.join(dstDir, "ic_launcher_round.png"));
+  }
+
+  // 3. Shared pure-JS core modules consumed by Metro & Jest
+  fs.mkdirSync(RN_SHARED_DIR, { recursive: true });
+  fs.copyFileSync(path.join(EXT_DIR, "themes", "core-colors.js"), path.join(RN_SHARED_DIR, "core-colors.js"));
+  fs.copyFileSync(path.join(EXT_DIR, "marketplace", "package.js"), path.join(RN_SHARED_DIR, "package.js"));
+  return true;
+}
+
 export function buildAll() {
   const playerPath = buildPlayerBundle();
   const uiDir = copyDashboardAssets();
   buildMipmapIcons();
-  return { playerPath, uiDir, sizes: fs.statSync(playerPath).size };
+  const rnSynced = syncReactNativeTargets(playerPath);
+  return { playerPath, uiDir, rnSynced, sizes: fs.statSync(playerPath).size };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -231,4 +281,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log(`SpotShield bundle OK -> ${path.relative(ROOT, res.playerPath)} (${res.sizes} bytes)`);
   console.log(`SpotShield UI OK     -> ${path.relative(ROOT, res.uiDir)}`);
   console.log("SpotShield icons OK  -> app/src/main/res/mipmap-*/ic_launcher*.png");
+  if (res.rnSynced) {
+    console.log("SpotShield RN OK     -> react-native/android/app/src/main/{assets,res} & react-native/src/shared");
+  }
 }

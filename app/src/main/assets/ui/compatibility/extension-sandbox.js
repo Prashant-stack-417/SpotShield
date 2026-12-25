@@ -24,13 +24,13 @@
           set() { return ""; },
         });
       }
-    } catch {}
+    } catch { }
   }
 
   function createExtensionSandbox(opts) {
-    const postToHost = typeof opts?.post === "function" ? opts.post : () => {};
-    const onError = typeof opts?.onError === "function" ? opts.onError : () => {};
-    const onStatus = typeof opts?.onStatus === "function" ? opts.onStatus : () => {};
+    const postToHost = typeof opts?.post === "function" ? opts.post : () => { };
+    const onError = typeof opts?.onError === "function" ? opts.onError : () => { };
+    const onStatus = typeof opts?.onStatus === "function" ? opts.onStatus : () => { };
     const storageBacking = opts?.storageBacking || new Map();
 
     if (typeof document !== "undefined") lockCookiesInPage(document);
@@ -52,7 +52,7 @@
 
     function emitEvent(type, data) {
       for (const fn of listeners.get(type) || []) {
-        try { fn({ type, data }); } catch {}
+        try { fn({ type, data }); } catch { }
       }
     }
 
@@ -98,7 +98,7 @@
         return;
       }
       if (msg.type === "uiClick" && msg.handlerId && clickHandlers.has(msg.handlerId)) {
-        try { clickHandlers.get(msg.handlerId)(msg.arg); } catch {}
+        try { clickHandlers.get(msg.handlerId)(msg.arg); } catch { }
       }
     }
 
@@ -146,7 +146,7 @@
           return n;
         },
       } : {
-        getItem() { return null; }, setItem() {}, removeItem() {}, clear() {}, length: 0,
+        getItem() { return null; }, setItem() { }, removeItem() { }, clear() { }, length: 0,
       };
 
       const Topbar = {
@@ -155,11 +155,11 @@
             requirePerm("interface", "Topbar.Button");
             this._id = `btn-${seq++}`;
             if (typeof onClick === "function") clickHandlers.set(this._id, () => onClick(this));
-            sendRpc(ext, "ui.topbar", { action: "register", id: this._id, label: String(label || ""), icon: String(icon || ""), disabled: !!disabled }).catch(() => {});
+            sendRpc(ext, "ui.topbar", { action: "register", id: this._id, label: String(label || ""), icon: String(icon || ""), disabled: !!disabled }).catch(() => { });
           }
           deregister() {
             clickHandlers.delete(this._id);
-            sendRpc(ext, "ui.topbar", { action: "deregister", id: this._id }).catch(() => {});
+            sendRpc(ext, "ui.topbar", { action: "deregister", id: this._id }).catch(() => { });
           }
         },
       };
@@ -174,11 +174,11 @@
             if (typeof onClick === "function") clickHandlers.set(this._id, () => onClick(this));
           }
           register() {
-            sendRpc(ext, "ui.menu", { action: "register", id: this._id, name: this.name, isEnabled: this.isEnabled }).catch(() => {});
+            sendRpc(ext, "ui.menu", { action: "register", id: this._id, name: this.name, isEnabled: this.isEnabled }).catch(() => { });
           }
           deregister() {
             clickHandlers.delete(this._id);
-            sendRpc(ext, "ui.menu", { action: "deregister", id: this._id }).catch(() => {});
+            sendRpc(ext, "ui.menu", { action: "deregister", id: this._id }).catch(() => { });
           }
           setState(v) { this.isEnabled = !!v; this.register(); }
         },
@@ -188,10 +188,10 @@
         display({ title, content, isLarge } = {}) {
           requirePerm("interface", "PopupModal.display");
           const safeText = typeof content === "string" ? content : (content?.textContent || "");
-          return sendRpc(ext, "ui.modal", { action: "display", title: String(title || ""), html: String(safeText).slice(0, 64000), isLarge: !!isLarge }).catch(() => {});
+          return sendRpc(ext, "ui.modal", { action: "display", title: String(title || ""), html: String(safeText).slice(0, 64000), isLarge: !!isLarge }).catch(() => { });
         },
         hide() {
-          return sendRpc(ext, "ui.modal", { action: "hide" }).catch(() => {});
+          return sendRpc(ext, "ui.modal", { action: "hide" }).catch(() => { });
         },
       };
 
@@ -301,15 +301,15 @@
         },
         showNotification(message, isError, ms) {
           requirePerm("interface", "showNotification");
-          return sendRpc(ext, "ui.notify", { message: String(message || ""), isError: !!isError, ms: Number(ms) || 3000 }).catch(() => {});
+          return sendRpc(ext, "ui.notify", { message: String(message || ""), isError: !!isError, ms: Number(ms) || 3000 }).catch(() => { });
         },
         Snackbar: {
           enqueueSnackbar: (m, o) => spicetify.showNotification(m, !!(o && o.variant === "error")),
         },
-        Config: { version: "spotshield-3.0.0-sandbox", extensions: [] },
+        Config: { version: "spotshield-1.0.0-sandbox", extensions: [] },
         Events: {
-          platformLoaded: { on(fn) { try { fn(); } catch {} } },
-          webpackLoaded: { on(fn) { try { fn(); } catch {} } },
+          platformLoaded: { on(fn) { try { fn(); } catch { } } },
+          webpackLoaded: { on(fn) { try { fn(); } catch { } } },
         },
       };
 
@@ -325,7 +325,7 @@
         SpotShieldNative: undefined,
         __spotshield: undefined,
         __spectra: undefined,
-        console: typeof console !== "undefined" ? console : { log() {}, warn() {}, error() {} },
+        console: typeof console !== "undefined" ? console : { log() { }, warn() { }, error() { } },
         setTimeout: typeof setTimeout === "function" ? setTimeout : undefined,
         clearTimeout: typeof clearTimeout === "function" ? clearTimeout : undefined,
         URL: typeof URL === "function" ? URL : undefined,
