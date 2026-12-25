@@ -3032,7 +3032,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
   "use strict";
   if (root.__spotshield) return;
 
-  const VERSION = "3.0.0";
+  const VERSION = "1.0.0";
   const Compat = root.SpotShieldCompat;
   if (!Compat) return;
 
@@ -3088,7 +3088,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
   function watchDOM(fn) {
     domWatchers.add(fn);
     ensureDomObserver();
-    try { fn(); } catch {}
+    try { fn(); } catch { }
     return () => domWatchers.delete(fn);
   }
 
@@ -3387,7 +3387,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
   // ------------------------------------------------------------------ Topbar button & Messaging
   function post(type, data) {
     if (typeof window.__spotshieldHost === "function") {
-      try { window.__spotshieldHost(JSON.stringify(Object.assign({ type }, data || {}))); } catch {}
+      try { window.__spotshieldHost(JSON.stringify(Object.assign({ type }, data || {}))); } catch { }
     }
   }
 
@@ -3538,15 +3538,15 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
       overlay.setAttribute("aria-modal", "true");
       overlay.innerHTML =
         '<div class="ss-sheet-box">' +
-          '<div class="ss-sheet-head">' +
-            '<div><h2>Liked Songs</h2><small id="ss-liked-count">Loading from your Spotify library...</small></div>' +
-            '<div class="ss-sheet-actions">' +
-              '<button type="button" class="ss-pill-btn play" id="ss-liked-play" disabled>Play</button>' +
-              '<button type="button" class="ss-pill-btn close" id="ss-liked-close">Close</button>' +
-            '</div>' +
-          '</div>' +
-          '<div class="ss-search-bar"><input id="ss-liked-search" type="search" placeholder="Filter liked songs..." autocomplete="off"></div>' +
-          '<div class="ss-sheet-list" id="ss-liked-list"><div class="ss-sheet-status">Fetching your saved tracks...</div></div>' +
+        '<div class="ss-sheet-head">' +
+        '<div><h2>Liked Songs</h2><small id="ss-liked-count">Loading from your Spotify library...</small></div>' +
+        '<div class="ss-sheet-actions">' +
+        '<button type="button" class="ss-pill-btn play" id="ss-liked-play" disabled>Play</button>' +
+        '<button type="button" class="ss-pill-btn close" id="ss-liked-close">Close</button>' +
+        '</div>' +
+        '</div>' +
+        '<div class="ss-search-bar"><input id="ss-liked-search" type="search" placeholder="Filter liked songs..." autocomplete="off"></div>' +
+        '<div class="ss-sheet-list" id="ss-liked-list"><div class="ss-sheet-status">Fetching your saved tracks...</div></div>' +
         '</div>';
       overlay.addEventListener("click", (ev) => {
         if (ev.target === overlay) closeLikedSongs();
@@ -3693,12 +3693,12 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
   let mobileWatcherRegistered = false;
   const mobileUI = root.SpotShieldMobileUI && typeof root.SpotShieldMobileUI.createMobileUI === "function"
     ? root.SpotShieldMobileUI.createMobileUI({
-        getPlayer: () => window.Spicetify?.Player,
-        getPlatform: () => state.platform,
-        openLikedSongs,
-        isPlayerHost,
-        onOverlayChange: (open) => post("overlayState", { open }),
-      })
+      getPlayer: () => window.Spicetify?.Player,
+      getPlatform: () => state.platform,
+      openLikedSongs,
+      isPlayerHost,
+      onOverlayChange: (open) => post("overlayState", { open }),
+    })
     : null;
 
   function apply(payload) {
@@ -3756,8 +3756,8 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
         try { compat.installSpicetify(VERSION); } catch (e) { console.warn("[SpotShield] compat setup failed", e); }
       }
       Compat.onReady(() => {
-        try { ensureTopbarButton(payload.topbarButton !== false, safeMode); } catch {}
-        try { injectLibraryLikedPin(); } catch {}
+        try { ensureTopbarButton(payload.topbarButton !== false, safeMode); } catch { }
+        try { injectLibraryLikedPin(); } catch { }
         if (safeMode) {
           compat.showNotification("SpotShield Safe Mode is active (extensions & themes disabled).", false, 5000);
         } else if (scripts.length) {
@@ -3912,6 +3912,27 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
   };
   window.__spectraAndroidApply = window.__spotshieldAndroidApply;
 
+  function injectSnippets(snippets) {
+    let styleEl = document.getElementById('spotshield-snippets');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'spotshield-snippets';
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = snippets;
+  }
+
+  function injectCustomCSS(customCSS) {
+    let styleEl = document.getElementById('spotshield-custom-css');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'spotshield-custom-css';
+      styleEl.setAttribute('data-priority', 'highest');
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = customCSS;
+  }
+
   const controller = globalThis.SpotShieldPlaybackController
     ? globalThis.SpotShieldPlaybackController.createWebPlayerController({ send: sendPlaybackDelta })
     : null;
@@ -3943,7 +3964,38 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
   // Lightweight MediaSession lock-screen / Bluetooth + Verified Playback command forwarder
   window.__spotshieldCommand = (cmd) => {
     const action = typeof cmd === "string" ? cmd : (cmd && cmd.action) || "";
+    const payload = cmd && cmd.payload ? cmd.payload : {};
     try {
+      if (action === "applySnippets") {
+        injectSnippets(payload.snippets);
+        return;
+      }
+      if (action === "applyCustomCSS") {
+        injectCustomCSS(payload.customCSS);
+        return;
+      }
+      if (action === "setHideUpgradeBanners") {
+        document.body.classList.toggle('spotshield-hide-upgrade-banners', payload.enabled);
+        if (payload.enabled) {
+          let styleEl = document.getElementById('spotshield-hide-upgrade-styles');
+          if (!styleEl) {
+            styleEl = document.createElement('style');
+            styleEl.id = 'spotshield-hide-upgrade-styles';
+            document.head.appendChild(styleEl);
+          }
+          styleEl.textContent = `
+            .spotshield-hide-upgrade-banners [data-testid="upgrade-banner"],
+            .spotshield-hide-upgrade-banners .upgrade-banner,
+            .spotshield-hide-upgrade-banners [aria-label*="Premium"] {
+                display: none !important;
+            }
+          `;
+        } else {
+          const styleEl = document.getElementById('spotshield-hide-upgrade-styles');
+          if (styleEl) styleEl.remove();
+        }
+        return;
+      }
       if (action === "openLikedSongs") {
         window.__spotshield?.openLikedSongs?.();
         return;

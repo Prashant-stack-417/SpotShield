@@ -69,6 +69,15 @@ node --test tests/js/core-and-package.test.mjs tests/js/playback-and-compat.test
 node scripts/security-scan.mjs
 ```
 
+### React Native Port (`feat/react-native`)
+
+A side-by-side bare React Native (`0.89.1`, TypeScript) Android APK lives under `react-native/`, reusing `:core`, `:modules`, `PlayerHost` (`WebMessagePort` bridge), `ExtensionSandboxHost` (cookie-less isolated WebView), and `PlaybackService` (`mediaPlayback` FGS). The existing Kotlin app under `app/` remains untouched for rollback safety.
+
+- Player mode uses a single clean header entry (`Settings` + `Reload`) with no overlapping floating pill over Spotify's Now Playing controls.
+- Dashboard/Settings UI (`Themes`, `Colors`, `Plugins`, `Snippets`, `CSS`, `Library`, `Settings`), `MiniPlayer`, `NowPlayingModal`, `QueueSheetModal`, `ExtensionConsentModal`, `ColorIniModal`, `AddExtensionModal`, and `ItemCreatorModal` are built in React Native TypeScript.
+- Local RN checks: `node scripts/build-bundle.mjs`, `npm --prefix react-native test -- --watchAll=false`, and `npx --prefix react-native tsc --noEmit`.
+- Android APK builds run in GitHub Actions via [.github/workflows/react-native-apk.yml](.github/workflows/react-native-apk.yml) (outputs `Spotify.apk`).
+
 ### Installing Updates on Android
 
 - On OnePlus/Android, the app displays as **Spotify** (package `com.spotshield.app`).

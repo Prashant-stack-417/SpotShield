@@ -9,8 +9,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SCAN_ROOTS = ["app/src/main", "core/src/main", "modules/src/main", "extension", "scripts"];
-const EXTENSIONS = new Set([".kt", ".java", ".js", ".mjs", ".css", ".html", ".xml", ".kts"]);
+const SCAN_ROOTS = [
+  "app/src/main",
+  "core/src/main",
+  "modules/src/main",
+  "extension",
+  "scripts",
+  "react-native/android/app/src/main",
+  "react-native/src",
+];
+const EXTENSIONS = new Set([".kt", ".java", ".js", ".mjs", ".ts", ".tsx", ".css", ".html", ".xml", ".kts", ".gradle"]);
 
 const RULES = [
   {
@@ -103,6 +111,22 @@ export function runSecurityScan() {
       message: "Release buildType must explicitly set isDebuggable = false and isMinifyEnabled = true",
       matches: 1,
     });
+  }
+  const rnGradlePath = path.join(ROOT, "react-native", "android", "app", "build.gradle");
+  if (fs.existsSync(rnGradlePath)) {
+    const rnGradle = fs.readFileSync(rnGradlePath, "utf8");
+    const hasDebuggableFalse = /debuggable\s+false/.test(rnGradle);
+    const hasMinify = /def\s+enableProguardInReleaseBuilds\s*=\s*true/.test(rnGradle) ||
+      /minifyEnabled\s+true/.test(rnGradle);
+    if (!hasDebuggableFalse || !hasMinify) {
+      findings.push({
+        file: "react-native/android/app/build.gradle",
+        rule: "REQUIRE_RN_RELEASE_HARDENING",
+        severity: "HIGH",
+        message: "RN release buildType must set debuggable false and enable ProGuard minification",
+        matches: 1,
+      });
+    }
   }
   return { filesScanned: files.length, findings };
 }
