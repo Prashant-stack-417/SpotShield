@@ -58,16 +58,16 @@ jobs:
           cache-read-only: true
       - name: Run unit tests, Android Lint, debug & release APKs
         run: gradle --no-daemon :core:test :modules:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
-      - name: Stage SpotShield Web debug APK
+      - name: Stage Spotify debug APK
         run: |
           mkdir -p release
-          cp app/build/outputs/apk/debug/app-debug.apk release/SpotShield-Web-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release/Spotify.apk
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: spotshield-ci-outputs
           path: |
-            release/SpotShield-Web-debug.apk
+            release/Spotify.apk
             app/build/reports/lint-results-debug.html
             app/build/reports/tests/testDebugUnitTest
             core/build/reports/tests/test

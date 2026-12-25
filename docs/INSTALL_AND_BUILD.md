@@ -2,9 +2,9 @@
 
 ## Quick Install (Prebuilt Debug APK)
 
-1. Copy `release\SpotShield-Web-debug.apk` to your **OnePlus 11** (Android / OxygenOS).
+1. Copy `release\Spotify.apk` to your **OnePlus 11** (Android / OxygenOS).
 2. Enable **Install unknown apps** for your file manager or browser.
-3. Tap `SpotShield-Web-debug.apk` and install.
+3. Tap `Spotify.apk` and install.
 4. On first launch, sign in with your existing Spotify account (`open.spotify.com`).
 5. **Recommended OxygenOS Battery Setting** (for uninterrupted background & screen-off playback on OnePlus 11):
    - Open the **SpotShield Web** Dashboard (shield button) -> **Settings** -> **App Info** -> **Battery usage** -> enable **Allow background activity** (or **Unrestricted**).
@@ -30,7 +30,7 @@ This script runs:
 2. `gradle --no-daemon :core:test :modules:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`
 3. `node --test tests/js/core-and-package.test.mjs tests/js/playback-and-compat.test.mjs`
 4. `node scripts/security-scan.mjs`
-5. Stages the APK at `F:\SpotShield\release\SpotShield-Web-debug.apk`.
+5. Stages the APK at `F:\SpotShield\release\Spotify.apk`.
 
 To skip tests and build the APK quickly:
 

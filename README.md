@@ -59,7 +59,7 @@
 powershell -ExecutionPolicy Bypass -File .\Build-SpotShield.ps1
 ```
 
-Outputs debug APK at `F:\SpotShield\release\SpotShield-Web-debug.apk`.
+Outputs debug APK at `F:\SpotShield\release\Spotify.apk`.
 
 ### JS Bundle, Unit Tests & Security Scan (Node 22+)
 
