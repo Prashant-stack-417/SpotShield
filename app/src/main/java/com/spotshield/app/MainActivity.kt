@@ -53,7 +53,6 @@ class MainActivity : Activity(), PlayerHost.Ui {
     private lateinit var store: SpotShieldStore
     private lateinit var player: PlayerHost
     private lateinit var dash: WebView
-    private lateinit var iframeWebView: WebView
     private lateinit var fab: ImageButton
     private var dashLoaded = false
     private var pageHasSpotShieldButton = false
@@ -95,12 +94,6 @@ class MainActivity : Activity(), PlayerHost.Ui {
         setupDashboard(dash)
         dash.visibility = View.GONE
         root.addView(dash, FrameLayout.LayoutParams(-1, -1))
-
-        iframeWebView = WebView(this)
-        iframeWebView.id = View.generateViewId()
-        setupIframeWebView(iframeWebView)
-        iframeWebView.visibility = View.GONE
-        root.addView(iframeWebView, FrameLayout.LayoutParams(-1, -1))
 
         fab = createFab().also { btn ->
             val lp = FrameLayout.LayoutParams(dp(40), dp(40), Gravity.TOP or Gravity.END).apply {
@@ -249,90 +242,6 @@ class MainActivity : Activity(), PlayerHost.Ui {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private fun setupIframeWebView(web: WebView) {
-        val settings = web.settings
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.useWideViewPort = true
-        settings.loadWithOverviewMode = false
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        settings.allowFileAccess = false
-        settings.allowContentAccess = false
-        web.setBackgroundColor(Color.parseColor("#0D1510"))
-        web.addJavascriptInterface(DashboardBridge(), "DashboardBridge")
-
-        web.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                view?.evaluateJavascript(bridgeInjectionScript, null)
-            }
-
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val u = request.url ?: return true
-                val raw = u.toString()
-                if (WebViewPolicy.isHttpsUrl(raw)) {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, u))
-                    } catch (_: Exception) {
-                    }
-                }
-                return true
-            }
-        }
-
-        web.loadUrl("https://open.spotify.com/")
-    }
-
-    private val bridgeInjectionScript = """
-        (function() {
-            if (window.__spotshieldInjected) return;
-            window.__spotshieldInjected = true;
-
-            window.__spotshieldAndroidApply = function(state, cssMap, remote) {
-                console.log('[SpotShield] applyLayoutMode received', state);
-                if (window.SpotShieldCore && window.SpotShieldCore.compilePayload) {
-                    var payload = window.SpotShieldCore.compilePayload(state, cssMap);
-                    if (payload && payload.cssVariables) {
-                        var styleEl = document.getElementById('spotshield-theme');
-                        if (!styleEl) {
-                            styleEl = document.createElement('style');
-                            styleEl.id = 'spotshield-theme';
-                            document.head.appendChild(styleEl);
-                        }
-                        var css = '';
-                        for (var key in payload.cssVariables) {
-                            css += key + ': ' + payload.cssVariables[key] + ';';
-                        }
-                        styleEl.textContent = ':root {' + css + '}';
-                    }
-                }
-            };
-
-            window.__spotshieldRequestCssMap = function() {
-                console.log('[SpotShield] ensureCssMap requested');
-                if (window.DashboardBridge && window.DashboardBridge.postMessage) {
-                    window.DashboardBridge.postMessage(JSON.stringify({ type: 'cssMapResponse', cssMap: window.__spotshieldCssMap || {} }));
-                }
-            };
-
-            if (window.DashboardBridge) return;
-            window.DashboardBridge = {
-                postMessage: function(message) {
-                    if (window.DashboardBridge && window.DashboardBridge.onMessage) {
-                        window.DashboardBridge.onMessage(message);
-                    } else {
-                        window.__spotshieldQueue = window.__spotshieldQueue || [];
-                        window.__spotshieldQueue.push(message);
-                    }
-                }
-            };
-            if (window.__spotshieldQueue) {
-                window.__spotshieldQueue.forEach(function(msg) { window.DashboardBridge.onMessage(msg); });
-                window.__spotshieldQueue = [];
-            }
-        })();
-    """.trimIndent()
-
     override fun showDashboard(show: Boolean) {
         if (show && !dashLoaded) {
             dashLoaded = true
@@ -479,172 +388,12 @@ class MainActivity : Activity(), PlayerHost.Ui {
                         JSONObject().put("ok", true).toString()
                     }
                     "applyLayoutMode" -> {
-                        val payload = msg.optJSONObject("payload")
-                        main.post { player.dispatchCommand("applyLayoutMode", payload) }
-                        if (payload != null) {
-                            main.post {
-                                val js = "window.__spotshieldAndroidApply && window.__spotshieldAndroidApply(" +
-                                    JSONObject().put("themeId", payload.optString("themeId", "")).put("colorScheme", payload.optString("colorScheme", "auto")).put("colorOverrides", payload.optJSONObject("colorOverrides") ?: JSONObject()).toString() +
-                                    ");"
-                                iframeWebView.evaluateJavascript(js, null)
-                            }
-                        }
+                        main.post { player.reload(forceReload = false) }
                         JSONObject().put("ok", true).toString()
                     }
                     "ensureCssMap" -> {
-                        main.post { player.dispatchCommand("ensureCssMap", msg.optJSONObject("payload")) }
-                        main.post {
-                            iframeWebView.evaluateJavascript("window.__spotshieldRequestCssMap && window.__spotshieldRequestCssMap();", null)
-                        }
+                        ensureCssMap(force = msg.optBoolean("force", false))
                         JSONObject().put("ok", true).toString()
-                    }
-                    "setTheme" -> {
-                        val payload = msg.optJSONObject("payload")
-                        val themeId = payload?.optString("themeId", "") ?: ""
-                        val colorScheme = payload?.optString("colorScheme", "auto")
-                        val colorOverrides = payload?.optJSONObject("colorOverrides") ?: JSONObject()
-                        store.setTheme(themeId)
-                        store.setColorScheme(colorScheme)
-                        store.setColorOverrides(colorOverrides)
-                        main.post { player.dispatchCommand("applyLayoutMode", payload) }
-                        main.post {
-                            val js = "window.__spotshieldAndroidApply && window.__spotshieldAndroidApply(" +
-                                JSONObject().put("themeId", themeId).put("colorScheme", colorScheme).put("colorOverrides", colorOverrides).toString() +
-                                ");"
-                            iframeWebView.evaluateJavascript(js, null)
-                        }
-                        JSONObject().put("ok", true).toString()
-                    }
-                    "setColorScheme" -> {
-                        val payload = msg.optJSONObject("payload")
-                        val colorScheme = payload?.optString("scheme", "auto") ?: "auto"
-                        val themeId = store.getTheme() ?: ""
-                        val colorOverrides = store.getColorOverrides() ?: JSONObject()
-                        store.setColorScheme(colorScheme)
-                        main.post { player.dispatchCommand("applyLayoutMode", JSONObject().put("themeId", themeId).put("colorScheme", colorScheme).put("colorOverrides", colorOverrides)) }
-                        main.post {
-                            val js = "window.__spotshieldAndroidApply && window.__spotshieldAndroidApply(" +
-                                JSONObject().put("themeId", themeId).put("colorScheme", colorScheme).put("colorOverrides", colorOverrides).toString() +
-                                ");"
-                            iframeWebView.evaluateJavascript(js, null)
-                        }
-                        JSONObject().put("ok", true).toString()
-                    }
-                    "getExtensions" -> {
-                        val extensions = store.getExtensions(context)
-                        val jsonArray = JSONArray()
-                        extensions.forEach { ext ->
-                            jsonArray.put(JSONObject().apply {
-                                put("id", ext.id)
-                                put("name", ext.name)
-                                put("description", ext.description)
-                                put("version", ext.version)
-                                put("enabled", ext.enabled)
-                                put("consented", ext.consented)
-                                put("riskLevel", ext.riskLevel)
-                            })
-                        }
-                        sendResponse(id, JSONObject().put("extensions", jsonArray))
-                    }
-
-                    "enableExtension" -> {
-                        val extId = msg.getString("extId")
-                        store.setExtensionEnabled(context, extId, true)
-                        extensionSandboxHost?.reloadExtensions()
-                        sendResponse(id, JSONObject().put("success", true))
-                    }
-
-                    "disableExtension" -> {
-                        val extId = msg.getString("extId")
-                        store.setExtensionEnabled(context, extId, false)
-                        extensionSandboxHost?.reloadExtensions()
-                        sendResponse(id, JSONObject().put("success", true))
-                    }
-
-                    "requestExtensionConsent" -> {
-                        val extId = msg.getString("extId")
-                        showExtensionConsentDialog(extId) { granted ->
-                            if (granted) {
-                                store.setExtensionConsented(context, extId, true)
-                            }
-                            sendResponse(id, JSONObject().put("granted", granted))
-                        }
-                    }
-                    "getSnippets" -> {
-                        val snippets = store.getSnippets(context)
-                        sendResponse(id, JSONObject().put("snippets", snippets))
-                    }
-                    "setSnippets" -> {
-                        val snippets = msg.getString("snippets")
-                        store.setSnippets(context, snippets)
-                        sendResponse(id, JSONObject().put("success", true))
-                    }
-                    "applySnippets" -> {
-                        val snippets = msg.getString("snippets")
-                        player.dispatchCommand("applySnippets", JSONObject().put("snippets", snippets))
-                        sendResponse(id, JSONObject().put("success", true))
-                    }
-                    "getCustomCSS" -> {
-                        val customCSS = store.getCustomCSS(context)
-                        sendResponse(id, JSONObject().put("customCSS", customCSS))
-                    }
-                    "setCustomCSS" -> {
-                        val customCSS = msg.getString("customCSS")
-                        store.setCustomCSS(context, customCSS)
-                        sendResponse(id, JSONObject().put("success", true))
-                    }
-                    "applyCustomCSS" -> {
-                        val customCSS = msg.getString("customCSS")
-                        player.dispatchCommand("applyCustomCSS", JSONObject().put("customCSS", customCSS))
-                        sendResponse(id, JSONObject().put("success", true))
-                    }
-                    "getSettings" -> {
-                        val settings = JSONObject().apply {
-                            put("userAgentMode", store.getUserAgentMode(context))
-                            put("safeMode", store.getSafeMode(context))
-                            put("hideUpgradeBanners", store.getHideUpgradeBanners(context))
-                            put("backgroundPlayback", store.getBackgroundPlayback(context))
-                            put("pauseOnNoisyAudio", store.getPauseOnNoisyAudio(context))
-                            put("resumeOnHeadphones", store.getResumeOnHeadphones(context))
-                            put("resumeOnHeadphones", store.getResumeOnHeadphones(context))
-                            put("mobileResponsiveLayout", store.getMobileResponsiveLayout(context))
-                        }
-                        sendResponse(id, JSONObject().put("settings", settings))
-                    }
-                    "setUserAgentMode" -> {
-                        val mode = msg.getString("mode")
-                        store.setUserAgentMode(context, mode)
-                        activity.updateWebViewUserAgent(mode)
-                        sendResponse(id, JSONObject().put("success", true))
-                    }
-                    "setSafeMode" -> {
-                        val enabled = msg.getBoolean("enabled")
-                        store.setSafeMode(context, enabled)
-                        extensionSandboxHost?.setSafeMode(enabled)
-                        sendResponse(id, JSONObject().put("success", true))
-                    }
-                    "setHideUpgradeBanners" -> {
-                        val enabled = msg.getBoolean("enabled")
-                        store.setHideUpgradeBanners(context, enabled)
-                        player.dispatchCommand("setHideUpgradeBanners", JSONObject().put("enabled", enabled))
-                        sendResponse(id, JSONObject().put("success", true))
-                    }
-                    "exportBackup" -> {
-                        val backup = store.exportBackup(context)
-                        sendResponse(id, JSONObject().put("backup", backup))
-                    }
-                    "importBackup" -> {
-                        val backup = msg.getJSONObject("backup")
-                        val success = store.importBackup(context, backup)
-                        if (success) {
-                            activity.reloadSettings()
-                        }
-                        sendResponse(id, JSONObject().put("success", success))
-                    }
-                    "resetDefaults" -> {
-                        store.resetDefaults(context)
-                        activity.reloadSettings()
-                        sendResponse(id, JSONObject().put("success", true))
                     }
                     "appInfo" -> {
                         JSONObject()
