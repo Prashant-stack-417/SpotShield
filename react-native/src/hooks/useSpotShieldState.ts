@@ -22,7 +22,7 @@ export function useSpotShieldState(onOpenDashboard: () => void) {
   const [track, setTrack] = useState<TrackState>(EMPTY_TRACK);
   const [audit, setAudit] = useState<PlaybackAudit>(EMPTY_AUDIT);
   const [appInfo, setAppInfo] = useState<AppInfo>({
-    version: '3.0.0',
+    version: '3.1.0',
     androidApi: 36,
     deviceModel: 'Android',
     batteryUnrestricted: false,
@@ -103,6 +103,9 @@ export function useSpotShieldState(onOpenDashboard: () => void) {
       SpotShieldBridge.subscribe('spotshield:openDashboard', () => {
         onOpenDashboard();
       }),
+      SpotShieldBridge.subscribe('spotshield:rendererGone', () => {
+        showToast('Spotify player renderer stopped. Restart SpotShield to recover.', true);
+      }),
     ];
 
     return () => {
@@ -110,7 +113,7 @@ export function useSpotShieldState(onOpenDashboard: () => void) {
       if (toastTimer.current) clearTimeout(toastTimer.current);
       subs.forEach(s => s?.remove());
     };
-  }, [applyEnvelope, onOpenDashboard]);
+  }, [applyEnvelope, onOpenDashboard, showToast]);
 
   const updateState = useCallback(
     async (updater: (prev: SpotShieldState) => SpotShieldState) => {

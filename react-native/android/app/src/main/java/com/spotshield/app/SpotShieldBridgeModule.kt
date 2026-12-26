@@ -90,6 +90,10 @@ class SpotShieldBridgeModule(
         emitEvent("spotshield:overlay", if (open) "{\"open\":true}" else "{\"open\":false}")
     }
 
+    override fun onRendererGone(didCrash: Boolean) {
+        emitEvent("spotshield:rendererGone", if (didCrash) "{\"didCrash\":true}" else "{\"didCrash\":false}")
+    }
+
     @ReactMethod
     fun getState(promise: Promise) {
         try {

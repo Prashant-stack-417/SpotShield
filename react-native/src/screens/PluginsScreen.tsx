@@ -4,6 +4,7 @@ import {
   CURATED_EXTENSIONS,
   downloadExtensionCode,
   fetchExtensionsCatalog,
+  searchCommunityCatalog,
 } from '../services/marketplace';
 import {colors, radius} from '../theme';
 import type {InstalledExtension, MarketplaceEntry, SpotShieldState} from '../types';
@@ -26,18 +27,53 @@ export function PluginsScreen({
   const [catalog, setCatalog] = useState<MarketplaceEntry[]>(CURATED_EXTENSIONS);
   const [query, setQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [searchingCommunity, setSearchingCommunity] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [candidate, setCandidate] = useState<ConsentCandidate | null>(null);
 
+  const loadCatalog = () => {
+    setLoading(true);
+    fetchExtensionsCatalog(state.options.githubToken)
+      .then(list => setCatalog(list))
+      .catch(() => onToast('Offline: showing curated extensions.', true))
+      .finally(() => setLoading(false));
+  };
+
   useEffect(() => {
     let alive = true;
-    fetchExtensionsCatalog(state.options.githubToken).then(list => {
-      if (alive) setCatalog(list);
-    });
+    setLoading(true);
+    fetchExtensionsCatalog(state.options.githubToken)
+      .then(list => {
+        if (alive) setCatalog(list);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
     return () => {
       alive = false;
     };
   }, [state.options.githubToken]);
+
+  const searchCommunity = async () => {
+    setSearchingCommunity(true);
+    try {
+      const found = await searchCommunityCatalog('extension', query, state.options.githubToken);
+      if (!found.length) {
+        onToast('No community extension manifests matched.');
+        return;
+      }
+      setCatalog(prev => {
+        const seen = new Set(prev.map(i => i.key));
+        return [...prev, ...found.filter(i => !seen.has(i.key))];
+      });
+      onToast(`Added ${found.length} community extension(s).`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Community search failed', true);
+    } finally {
+      setSearchingCommunity(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -171,6 +207,7 @@ export function PluginsScreen({
                   }}
                 />
               </View>
+              {ext.lastError ? <Text style={styles.errorText}>{ext.lastError}</Text> : null}
             </Card>
           );
         })
@@ -185,6 +222,21 @@ export function PluginsScreen({
         style={styles.search}
         autoCapitalize="none"
       />
+      <View style={styles.btnRow}>
+        <ActionButton
+          compact
+          label="Search GitHub"
+          busy={searchingCommunity}
+          onPress={searchCommunity}
+          style={styles.flex}
+        />
+        <ActionButton
+          compact
+          label="Retry"
+          busy={loading}
+          onPress={loadCatalog}
+        />
+      </View>
       {filtered.map(entry => (
         <Card key={entry.key}>
           <View style={styles.rowBetween}>
@@ -227,6 +279,8 @@ const styles = StyleSheet.create({
   container: {padding: 14, gap: 10, paddingBottom: 110},
   empty: {color: colors.subtext, fontSize: 13, textAlign: 'center', paddingVertical: 8},
   metaRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8},
+  btnRow: {flexDirection: 'row', gap: 8, alignItems: 'center'},
+  errorText: {color: '#fca5a5', fontSize: 12, lineHeight: 16},
   rowBetween: {flexDirection: 'row', alignItems: 'center', gap: 12},
   flex: {flex: 1, minWidth: 0, gap: 3},
   title: {color: colors.text, fontSize: 14.5, fontWeight: '700'},

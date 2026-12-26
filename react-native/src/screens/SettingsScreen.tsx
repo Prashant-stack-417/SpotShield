@@ -12,7 +12,7 @@ import {spicetifyCore} from '../core/spicetifyCore';
 import {SpotShieldBridge} from '../native/SpotShieldBridge';
 import {colors, radius} from '../theme';
 import type {AppInfo, PlaybackAudit, SpotShieldState} from '../types';
-import {ActionButton, Badge, Card, SectionTitle, ToggleRow} from '../components/Primitives';
+import {ActionButton, Badge, Card, ChipButton, SectionTitle, ToggleRow} from '../components/Primitives';
 
 export function SettingsScreen({
   state,
@@ -92,6 +92,35 @@ export function SettingsScreen({
             }))
           }
         />
+        <View style={styles.uaBlock}>
+          <Text style={styles.label}>Browser Layout Mode</Text>
+          <View style={styles.btnRow}>
+            <ChipButton
+              label="Mobile View"
+              active={state.playback.userAgentMode !== 'desktop_view'}
+              onPress={async () => {
+                await onUpdate(prev => ({
+                  ...prev,
+                  playback: {...prev.playback, userAgentMode: 'mobile_view'},
+                }));
+                await SpotShieldBridge.reloadPlayer(false);
+                onToast('Switched to Mobile View.');
+              }}
+            />
+            <ChipButton
+              label="Desktop View"
+              active={state.playback.userAgentMode === 'desktop_view'}
+              onPress={async () => {
+                await onUpdate(prev => ({
+                  ...prev,
+                  playback: {...prev.playback, userAgentMode: 'desktop_view'},
+                }));
+                await SpotShieldBridge.reloadPlayer(false);
+                onToast('Switched to Desktop View.');
+              }}
+            />
+          </View>
+        </View>
         <ToggleRow
           label="Hide Spotify upgrade banners"
           hint="CSS-only hiding of upsell banners."
@@ -355,6 +384,7 @@ const styles = StyleSheet.create({
   rowBetween: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10},
   badgeWrap: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   btnRow: {flexDirection: 'row', gap: 8, alignItems: 'center'},
+  uaBlock: {gap: 6, paddingTop: 4},
   flex: {flex: 1},
   label: {color: colors.subtext, fontSize: 12, fontWeight: '600'},
   hint: {color: colors.warn, fontSize: 12},

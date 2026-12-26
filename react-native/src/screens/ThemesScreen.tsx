@@ -11,6 +11,8 @@ import {
   CURATED_THEMES,
   downloadTheme,
   fetchThemesCatalog,
+  installThemeFromUrl,
+  searchCommunityCatalog,
 } from '../services/marketplace';
 import {colors, radius} from '../theme';
 import type {InstalledTheme, MarketplaceEntry, SpotShieldState} from '../types';
@@ -28,7 +30,20 @@ export function ThemesScreen({
   const [query, setQuery] = useState('');
   const [catalog, setCatalog] = useState<MarketplaceEntry[]>(CURATED_THEMES);
   const [loading, setLoading] = useState(false);
+  const [searchingCommunity, setSearchingCommunity] = useState(false);
   const [installingKey, setInstallingKey] = useState<string | null>(null);
+  const [customName, setCustomName] = useState('');
+  const [customCssUrl, setCustomCssUrl] = useState('');
+  const [customIniUrl, setCustomIniUrl] = useState('');
+  const [installingUrl, setInstallingUrl] = useState(false);
+
+  const loadCatalog = () => {
+    setLoading(true);
+    fetchThemesCatalog(state.options.githubToken)
+      .then(items => setCatalog(items))
+      .catch(() => onToast('Offline: showing curated themes.', true))
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
     let alive = true;
@@ -44,6 +59,61 @@ export function ThemesScreen({
       alive = false;
     };
   }, [state.options.githubToken]);
+
+  const searchCommunity = async () => {
+    setSearchingCommunity(true);
+    try {
+      const found = await searchCommunityCatalog('theme', query, state.options.githubToken);
+      if (!found.length) {
+        onToast('No community theme manifests matched.');
+        return;
+      }
+      setCatalog(prev => {
+        const seen = new Set(prev.map(i => i.key));
+        return [...prev, ...found.filter(i => !seen.has(i.key))];
+      });
+      onToast(`Added ${found.length} community theme(s).`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Community search failed', true);
+    } finally {
+      setSearchingCommunity(false);
+    }
+  };
+
+  const handleInstallUrl = async () => {
+    setInstallingUrl(true);
+    try {
+      const built = await installThemeFromUrl(
+        customName,
+        customCssUrl,
+        customIniUrl,
+        state.options.githubToken,
+      );
+      const firstScheme = Object.keys(built.schemes)[0] || null;
+      await onUpdate(prev => ({
+        ...prev,
+        theme: {
+          id: `url:${built.source}`,
+          name: built.name,
+          description: 'Installed from HTTPS URL',
+          css: built.css,
+          schemes: built.schemes,
+          builtIn: false,
+          source: built.source,
+        },
+        scheme: firstScheme,
+        colorOverrides: {},
+      }));
+      setCustomName('');
+      setCustomCssUrl('');
+      setCustomIniUrl('');
+      onToast(`Installed ${built.name}`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'URL theme install failed', true);
+    } finally {
+      setInstallingUrl(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -191,6 +261,57 @@ export function ThemesScreen({
         style={styles.search}
         autoCapitalize="none"
       />
+      <View style={styles.btnRow}>
+        <ActionButton
+          compact
+          label="Search GitHub"
+          busy={searchingCommunity}
+          onPress={searchCommunity}
+          style={styles.flexBtn}
+        />
+        <ActionButton
+          compact
+          label="Retry"
+          busy={loading}
+          onPress={loadCatalog}
+        />
+      </View>
+
+      <Card>
+        <Text style={styles.title}>Install Theme from HTTPS URL</Text>
+        <TextInput
+          value={customName}
+          onChangeText={setCustomName}
+          placeholder="Theme name (optional)"
+          placeholderTextColor={colors.muted}
+          style={styles.search}
+        />
+        <TextInput
+          value={customCssUrl}
+          onChangeText={setCustomCssUrl}
+          placeholder="https://.../user.css"
+          placeholderTextColor={colors.muted}
+          style={styles.search}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <TextInput
+          value={customIniUrl}
+          onChangeText={setCustomIniUrl}
+          placeholder="https://.../color.ini (optional)"
+          placeholderTextColor={colors.muted}
+          style={styles.search}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+        <ActionButton
+          compact
+          variant="primary"
+          label="Install Theme URL"
+          busy={installingUrl}
+          onPress={handleInstallUrl}
+        />
+      </Card>
 
       {filtered.map(entry => {
         const isCurrent = state.theme?.id === entry.key;
@@ -231,6 +352,8 @@ const styles = StyleSheet.create({
   swatches: {flexDirection: 'row', gap: 6, marginTop: 4},
   swatch: {width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)'},
   chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6},
+  btnRow: {flexDirection: 'row', gap: 8, alignItems: 'center'},
+  flexBtn: {flex: 1},
   tagRow: {flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap'},
   search: {
     minHeight: 46,

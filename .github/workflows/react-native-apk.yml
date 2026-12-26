@@ -77,16 +77,17 @@ jobs:
       - name: Security scan
         run: node scripts/security-scan.mjs
 
-      - name: Build React Native debug APK
+      - name: Build React Native debug APK and ProGuard release check
         working-directory: react-native/android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleDebug assembleRelease
 
       - name: Stage APK artifact
         run: |
           mkdir -p release
           cp react-native/android/app/build/outputs/apk/debug/app-debug.apk release/Spotify.apk
+          unzip -l release/Spotify.apk | grep -q 'assets/index.android.bundle'
 
       - name: Upload Spotify.apk
         uses: actions/upload-artifact@v6

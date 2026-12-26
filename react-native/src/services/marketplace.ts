@@ -334,3 +334,93 @@ export async function fetchTextUrl(rawUrl: string, githubToken: string): Promise
   }
   return (await fetchWithAuth(normalized, githubToken, true)) as string;
 }
+
+export async function installThemeFromUrl(
+  name: string,
+  cssUrl: string,
+  iniUrl: string,
+  githubToken: string,
+): Promise<{name: string; css: string; schemes: Record<string, Record<string, string>>; source: string}> {
+  const trimmedCss = rawFromGithubUrl(cssUrl.trim());
+  const trimmedIni = rawFromGithubUrl(iniUrl.trim());
+  if (!trimmedCss && !trimmedIni) {
+    throw new Error('Provide an https:// user.css or color.ini URL.');
+  }
+  let css = '';
+  let schemes: Record<string, Record<string, string>> = {};
+  if (trimmedCss) {
+    if (!isSafeHttpsUrl(trimmedCss)) throw new Error('Theme CSS URL must use https://.');
+    const rawCss = (await fetchWithAuth(trimmedCss, githubToken, true)) as string;
+    css = spicetifyCore.absolutizeCSS(rawCss, trimmedCss);
+  }
+  if (trimmedIni) {
+    if (!isSafeHttpsUrl(trimmedIni)) throw new Error('color.ini URL must use https://.');
+    const rawIni = (await fetchWithAuth(trimmedIni, githubToken, true)) as string;
+    schemes = spicetifyCore.parseColorIni(rawIni);
+  }
+  const source = trimmedCss || trimmedIni;
+  const derivedName =
+    name.trim() ||
+    source
+      .split('/')
+      .slice(-2, -1)[0] ||
+    'Custom Theme';
+  return {name: derivedName.slice(0, 60), css, schemes, source};
+}
+
+export function buildTopicSearchUrl(kind: 'theme' | 'extension', query: string): string {
+  const topic = kind === 'theme' ? 'spicetify-themes' : 'spicetify-extensions';
+  const clean = String(query || '').trim().replace(/[^\w\s-]/g, '');
+  const q = clean ? `${clean} topic:${topic}` : `topic:${topic}`;
+  return `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=12`;
+}
+
+export async function searchCommunityCatalog(
+  kind: 'theme' | 'extension',
+  query: string,
+  githubToken: string,
+): Promise<MarketplaceEntry[]> {
+  const blocked = await fetchBlacklist(githubToken);
+  const url = buildTopicSearchUrl(kind, query);
+  const payload = (await fetchWithAuth(url, githubToken)) as {
+    items?: Array<Record<string, unknown>>;
+  };
+  const repos = Array.isArray(payload.items) ? payload.items : [];
+  const results: MarketplaceEntry[] = [];
+
+  for (const repo of repos) {
+    const htmlUrl = typeof repo.html_url === 'string' ? repo.html_url : '';
+    if (!htmlUrl || blocked.has(htmlUrl.toLowerCase().replace(/\/$/, ''))) continue;
+    const ownerObj = repo.owner as {login?: string} | undefined;
+    const owner = typeof ownerObj?.login === 'string' ? ownerObj.login : '';
+    const repoName = typeof repo.name === 'string' ? repo.name : '';
+    const branch = typeof repo.default_branch === 'string' && repo.default_branch ? repo.default_branch : 'main';
+    if (!owner || !repoName) continue;
+    try {
+      const manifestUrl = spicetifyCore.rawUrl(owner, repoName, branch, 'manifest.json');
+      const manifest = (await fetchWithAuth(manifestUrl, githubToken)) as unknown;
+      const items = Array.isArray(manifest)
+        ? manifest
+        : manifest && typeof manifest === 'object'
+          ? [manifest]
+          : [];
+      for (const item of items.slice(0, 5)) {
+        const entry = normalizeManifestEntry(
+          item as Record<string, unknown>,
+          owner,
+          repoName,
+          branch,
+          kind,
+          false,
+        );
+        if (entry) {
+          entry.stars = typeof repo.stargazers_count === 'number' ? repo.stargazers_count : 0;
+          results.push(entry);
+        }
+      }
+    } catch {
+      // Skip repositories without a valid root manifest.json.
+    }
+  }
+  return results;
+}
