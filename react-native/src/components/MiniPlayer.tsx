@@ -1,7 +1,7 @@
 import React from 'react';
 import {Image, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import {colors, radius, touchTarget} from '../theme';
 import type {TrackState} from '../types';
+import {MusicNoteIcon, PauseIcon, PlayIcon, SkipNextIcon} from './Icons';
 
 export function MiniPlayer({
   track,
@@ -20,64 +20,74 @@ export function MiniPlayer({
       : 0;
 
   return (
-    <View style={styles.wrap}>
-      <TouchableOpacity
-        style={styles.main}
-        activeOpacity={0.85}
-        onPress={onOpenNowPlaying}
-        accessibilityRole="button"
-        accessibilityLabel="Open Now Playing">
-        {track.artUrl ? (
-          <Image source={{uri: track.artUrl}} style={styles.art} />
-        ) : (
-          <View style={[styles.art, styles.artFallback]}>
-            <Text style={styles.artGlyph}>♪</Text>
+    <View style={styles.outer}>
+      <View style={styles.wrap}>
+        <TouchableOpacity
+          style={styles.main}
+          activeOpacity={0.85}
+          onPress={onOpenNowPlaying}
+          accessibilityRole="button"
+          accessibilityLabel="Open Now Playing">
+          {track.artUrl ? (
+            <Image source={{uri: track.artUrl}} style={styles.art} />
+          ) : (
+            <View style={[styles.art, styles.artFallback]}>
+              <MusicNoteIcon color="#b3b3b3" size={18} />
+            </View>
+          )}
+          <View style={styles.meta}>
+            <Text numberOfLines={1} style={styles.title}>
+              {track.title || 'Nothing playing'}
+            </Text>
+            <Text numberOfLines={1} style={styles.artist}>
+              {track.artist || 'Tap to open player'}
+            </Text>
           </View>
-        )}
-        <View style={styles.meta}>
-          <Text numberOfLines={1} style={styles.title}>
-            {track.title || 'Spotify Ready'}
-          </Text>
-          <Text numberOfLines={1} style={styles.artist}>
-            {track.artist || 'Tap to open Now Playing'}
-          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={onTogglePlay}
+          style={styles.ctrlBtn}
+          accessibilityRole="button"
+          accessibilityLabel={track.playing ? 'Pause' : 'Play'}>
+          {track.playing ? (
+            <PauseIcon color="#ffffff" size={18} />
+          ) : (
+            <PlayIcon color="#ffffff" size={18} />
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={onNext}
+          style={styles.ctrlBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Next track">
+          <SkipNextIcon color="#d4d4d4" size={18} />
+        </TouchableOpacity>
+
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, {width: `${Math.round(ratio * 100)}%`}]} />
         </View>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        onPress={onTogglePlay}
-        style={styles.ctrlBtn}
-        accessibilityRole="button"
-        accessibilityLabel={track.playing ? 'Pause' : 'Play'}>
-        <Text style={styles.ctrlIcon}>{track.playing ? '❚❚' : '▶'}</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        onPress={onNext}
-        style={styles.ctrlBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Next track">
-        <Text style={styles.ctrlIcon}>⏭</Text>
-      </TouchableOpacity>
-
-      <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, {width: `${Math.round(ratio * 100)}%`}]} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  outer: {
+    backgroundColor: '#000000',
+    paddingHorizontal: 8,
+    paddingTop: 6,
+    paddingBottom: 2,
+  },
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#16241b',
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    marginHorizontal: 10,
-    marginBottom: 6,
-    paddingHorizontal: 8,
-    minHeight: 58,
+    backgroundColor: '#282828',
+    borderRadius: 8,
+    paddingLeft: 8,
+    paddingRight: 2,
+    minHeight: 56,
     overflow: 'hidden',
   },
   main: {
@@ -86,58 +96,50 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 6,
+    paddingVertical: 8,
   },
   art: {
-    width: 42,
-    height: 42,
-    borderRadius: 6,
-    backgroundColor: '#0e1611',
+    width: 40,
+    height: 40,
+    borderRadius: 4,
+    backgroundColor: '#1a1a1a',
   },
   artFallback: {
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  artGlyph: {
-    color: colors.accent,
-    fontSize: 18,
-    fontWeight: '700',
   },
   meta: {
     flex: 1,
     minWidth: 0,
   },
   title: {
-    color: colors.text,
+    color: '#ffffff',
     fontSize: 13.5,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   artist: {
-    color: colors.subtext,
+    color: '#b3b3b3',
     fontSize: 12,
     marginTop: 1,
   },
   ctrlBtn: {
-    width: touchTarget.min,
-    height: touchTarget.min,
+    width: 44,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ctrlIcon: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: '700',
-  },
   progressTrack: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    left: 8,
+    right: 8,
     bottom: 0,
     height: 2,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 1,
+    backgroundColor: 'rgba(255,255,255,0.22)',
   },
   progressFill: {
     height: 2,
-    backgroundColor: colors.accent,
+    borderRadius: 1,
+    backgroundColor: '#ffffff',
   },
 });

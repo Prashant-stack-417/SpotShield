@@ -1111,7 +1111,7 @@ class PlayerHost private constructor(activity: Activity) {
         private const val TAG = "SpotShieldPlayerHost"
         private const val CSS_MAP_URL = "https://raw.githubusercontent.com/spicetify/cli/main/css-map.json"
         private const val CSS_MAP_TTL_MS = 24 * 60 * 60 * 1000L
-        private val ALLOWED_UI_CATALOG_OPS = setOf("home", "library", "likedTracks", "playlistTracks", "search", "play")
+        private val ALLOWED_UI_CATALOG_OPS = setOf("home", "library", "likedTracks", "playlistTracks", "search", "profile", "play")
 
         @SuppressLint("StaticFieldLeak")
         @Volatile

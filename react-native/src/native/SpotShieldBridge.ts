@@ -128,7 +128,7 @@ export const SpotShieldBridge = {
   getAppInfo: () => bridge.getAppInfo(),
   playerCommand: (cmd: string) => bridge.playerCommand(cmd),
   catalogRequest: async (
-    op: 'home' | 'library' | 'likedTracks' | 'playlistTracks' | 'search' | 'play',
+    op: 'home' | 'library' | 'likedTracks' | 'playlistTracks' | 'search' | 'profile' | 'play',
     args: Record<string, unknown> = {},
   ): Promise<CatalogResponse> => {
     const raw = await bridge.catalogRequest(op, JSON.stringify(args));

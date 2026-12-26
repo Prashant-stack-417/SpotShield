@@ -144,18 +144,60 @@
     if (controller) controller.publishTelemetry().catch(() => {});
   }
 
-  function pickArt(images) {
-    if (!Array.isArray(images) || !images.length) return "";
-    const raw = (images[1] && images[1].url) || (images[0] && images[0].url) || "";
-    if (typeof raw === "string" && raw.startsWith("spotify:image:")) {
-      return "https://i.scdn.co/image/" + raw.split(":").pop();
+  function normalizeArtUrl(raw) {
+    if (!raw || typeof raw !== "string") return "";
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("data:")) return "";
+    if (trimmed.startsWith("spotify:image:")) {
+      const id = trimmed.split(":").pop();
+      return id ? "https://i.scdn.co/image/" + id : "";
     }
-    return typeof raw === "string" ? raw : "";
+    if (trimmed.startsWith("spotify:mosaic:")) {
+      const ids = trimmed.slice("spotify:mosaic:".length).split(":").filter(Boolean).slice(0, 4);
+      if (ids.length === 4) return "https://mosaic.scdn.co/300/" + ids.join("");
+      if (ids[0]) return "https://i.scdn.co/image/" + ids[0];
+      return "";
+    }
+    return /^https:\/\//i.test(trimmed) ? trimmed : "";
+  }
+
+  function pickArt(images) {
+    if (!images) return "";
+    if (typeof images === "string") return normalizeArtUrl(images);
+    const list = Array.isArray(images)
+      ? images
+      : Array.isArray(images.sources)
+        ? images.sources
+        : Array.isArray(images.items)
+          ? images.items
+          : [];
+    if (!list.length) return "";
+    // Prefer a medium-sized artwork (around 300px) when multiple sizes exist.
+    const candidates = [list[1], list[0], list[2], list[list.length - 1]].filter(Boolean);
+    for (const entry of candidates) {
+      const url = typeof entry === "string" ? entry : (entry.url || entry.src || entry.uri || "");
+      const norm = normalizeArtUrl(url);
+      if (norm) return norm;
+    }
+    return "";
   }
 
   function normUriFromHref(href) {
     const m = String(href || "").match(/\/(playlist|album|artist|track)\/([A-Za-z0-9]+)/);
     return m ? `spotify:${m[1]}:${m[2]}` : "";
+  }
+
+  function findCardImage(el) {
+    let cur = el;
+    for (let depth = 0; cur && depth < 5; depth++, cur = cur.parentElement) {
+      const imgs = cur.querySelectorAll ? cur.querySelectorAll("img") : [];
+      for (const img of imgs) {
+        const src = normalizeArtUrl(img.currentSrc || img.getAttribute("src") || "");
+        if (src) return src;
+      }
+      if (cur.matches && cur.matches('[data-testid*="card"], [role="listitem"], [role="row"], li, main')) break;
+    }
+    return "";
   }
 
   function scrapeDomCards(scope, limit) {
@@ -169,15 +211,60 @@
       const uri = normUriFromHref(href);
       if (!uri || seen.has(uri)) continue;
       const kind = uri.split(":")[1] || "playlist";
-      const card = a.closest('[data-testid*="card"], [role="listitem"], [role="row"], li, div') || a;
-      const img = card.querySelector("img")?.getAttribute("src") || "";
-      const rawText = (a.getAttribute("title") || a.textContent || "").trim().replace(/\s+/g, " ");
+      const img = findCardImage(a);
+      const rawText = (a.getAttribute("title") || a.getAttribute("aria-label") || a.textContent || "").trim().replace(/\s+/g, " ");
       const title = rawText.slice(0, 120);
       if (!title) continue;
       seen.add(uri);
       out.push({ uri, id: uri.split(":")[2] || "", kind, title, subtitle: kind[0].toUpperCase() + kind.slice(1), art: img, durationMs: 0 });
     }
     return out;
+  }
+
+  function scrapeDomArtMap() {
+    const map = new Map();
+    const links = document.querySelectorAll('a[href*="/playlist/"], a[href*="/album/"], a[href*="/artist/"]');
+    for (const a of links) {
+      const uri = normUriFromHref(a.getAttribute("href") || "");
+      if (!uri || map.has(uri)) continue;
+      const img = findCardImage(a);
+      if (img) map.set(uri, img);
+    }
+    return map;
+  }
+
+  function pushUniqueItem(items, seenUris, seenTitles, item, dedupeTitle) {
+    if (!item || !item.uri || seenUris.has(item.uri)) return;
+    const titleKey = String(item.title || "").trim().toLowerCase();
+    if (dedupeTitle && titleKey && seenTitles.has(`${item.kind}:${titleKey}`)) return;
+    seenUris.add(item.uri);
+    if (titleKey) seenTitles.add(`${item.kind}:${titleKey}`);
+    items.push(item);
+  }
+
+  function extractPlaylistItem(p) {
+    const uri = p.uri || (p.id ? `spotify:playlist:${p.id}` : "");
+    return {
+      uri,
+      id: p.id || uri.split(":")[2] || "",
+      kind: p.type === "album" ? "album" : "playlist",
+      title: p.name || "Playlist",
+      subtitle: p.owner?.name || p.owner?.display_name || (p.type === "album" ? "Album" : "Playlist"),
+      art: pickArt(p.images) || pickArt(p.coverArt) || "",
+      durationMs: 0,
+    };
+  }
+
+  function patchMissingArtFromDom(items) {
+    const needPatch = items.some((x) => !x.art && x.kind !== "liked");
+    if (!needPatch) return items;
+    const domArt = scrapeDomArtMap();
+    for (const item of items) {
+      if (!item.art && domArt.has(item.uri)) {
+        item.art = domArt.get(item.uri);
+      }
+    }
+    return items;
   }
 
   async function handleUiCatalog(op, args) {
@@ -190,8 +277,42 @@
 
     if (op === "home") {
       const items = [];
-      const seen = new Set();
+      const seenUris = new Set();
+      const seenTitles = new Set();
+
+      // Always include Liked Songs as the first quick tile.
+      pushUniqueItem(items, seenUris, seenTitles, {
+        uri: "spotify:collection:tracks",
+        id: "liked",
+        kind: "liked",
+        title: "Liked Songs",
+        subtitle: "Saved tracks in your Spotify library",
+        art: "",
+        durationMs: 0,
+      }, false);
+
+      // Prefer RootlistAPI (reliable inside Spotify Desktop Web without extra OAuth scopes).
+      if (plat.RootlistAPI?.getContents) {
+        try {
+          const root = await plat.RootlistAPI.getContents();
+          const list = Array.isArray(root?.items) ? root.items : [];
+          for (const p of list) {
+            if (!p || p.type === "folder" || !p.uri) continue;
+            pushUniqueItem(items, seenUris, seenTitles, extractPlaylistItem(p), false);
+          }
+        } catch {}
+      }
+
       if (cosmos?.get) {
+        if (items.length < 10) {
+          try {
+            const pl = await cosmos.get("me/playlists", { limit: 24 });
+            for (const p of (pl?.items || [])) {
+              if (!p || !p.uri) continue;
+              pushUniqueItem(items, seenUris, seenTitles, extractPlaylistItem(p), false);
+            }
+          } catch {}
+        }
         try {
           const rp = await cosmos.get("me/player/recently-played", { limit: 12 });
           const rows = Array.isArray(rp?.items) ? rp.items : [];
@@ -199,43 +320,27 @@
             const t = row?.track;
             if (!t) continue;
             const uri = t.uri || (t.id ? `spotify:track:${t.id}` : "");
-            if (!uri || seen.has(uri)) continue;
-            seen.add(uri);
-            items.push({
+            if (!uri) continue;
+            pushUniqueItem(items, seenUris, seenTitles, {
               uri,
               id: t.id || "",
               kind: "track",
               title: t.name || "Track",
               subtitle: (t.artists || []).map((a) => a?.name).filter(Boolean).join(", "),
-              art: pickArt(t.album?.images),
+              art: pickArt(t.album?.images) || pickArt(t.album?.coverArt),
               durationMs: Number(t.duration_ms) || 0,
-            });
-          }
-        } catch {}
-        try {
-          const pl = await cosmos.get("me/playlists", { limit: 12 });
-          const rows = Array.isArray(pl?.items) ? pl.items : [];
-          for (const p of rows) {
-            if (!p || !p.uri || seen.has(p.uri)) continue;
-            seen.add(p.uri);
-            items.push({
-              uri: p.uri,
-              id: p.id || "",
-              kind: "playlist",
-              title: p.name || "Playlist",
-              subtitle: p.owner?.display_name || "Playlist",
-              art: pickArt(p.images),
-              durationMs: 0,
-            });
+            }, false);
           }
         } catch {}
       }
-      if (items.length < 6) {
-        for (const card of scrapeDomCards(document.querySelector("main") || document, 20)) {
-          if (!seen.has(card.uri)) { seen.add(card.uri); items.push(card); }
+
+      if (items.length < 10) {
+        for (const card of scrapeDomCards(document.querySelector("main") || document, 28)) {
+          pushUniqueItem(items, seenUris, seenTitles, card, false);
         }
       }
-      return { items: items.slice(0, 32), total: items.length };
+      patchMissingArtFromDom(items);
+      return { items: items.slice(0, 40), total: items.length };
     }
 
     if (op === "library") {
@@ -250,23 +355,15 @@
           durationMs: 0,
         },
       ];
-      const seen = new Set(["spotify:collection:tracks"]);
+      const seenUris = new Set(["spotify:collection:tracks"]);
+      const seenTitles = new Set();
       if (plat.RootlistAPI?.getContents) {
         try {
           const root = await plat.RootlistAPI.getContents();
           const list = Array.isArray(root?.items) ? root.items : [];
           for (const p of list) {
-            if (!p || p.type === "folder" || !p.uri || seen.has(p.uri)) continue;
-            seen.add(p.uri);
-            items.push({
-              uri: p.uri,
-              id: p.uri.split(":")[2] || "",
-              kind: p.type === "album" ? "album" : "playlist",
-              title: p.name || "Playlist",
-              subtitle: p.owner?.name || (p.type === "album" ? "Album" : "Playlist"),
-              art: pickArt(p.images),
-              durationMs: 0,
-            });
+            if (!p || p.type === "folder" || !p.uri) continue;
+            pushUniqueItem(items, seenUris, seenTitles, extractPlaylistItem(p), false);
           }
         } catch {}
       }
@@ -274,26 +371,18 @@
         try {
           const pl = await cosmos.get("me/playlists", { limit: 50 });
           for (const p of (pl?.items || [])) {
-            if (!p || !p.uri || seen.has(p.uri)) continue;
-            seen.add(p.uri);
-            items.push({
-              uri: p.uri,
-              id: p.id || "",
-              kind: "playlist",
-              title: p.name || "Playlist",
-              subtitle: p.owner?.display_name || "Playlist",
-              art: pickArt(p.images),
-              durationMs: 0,
-            });
+            if (!p || !p.uri) continue;
+            pushUniqueItem(items, seenUris, seenTitles, extractPlaylistItem(p), false);
           }
         } catch {}
       }
       if (items.length === 1) {
         const side = document.querySelector("#Desktop_LeftSidebar_Id, .Root__left-sidebar, nav");
-        for (const card of scrapeDomCards(side || document, 30)) {
-          if (!seen.has(card.uri)) { seen.add(card.uri); items.push(card); }
+        for (const card of scrapeDomCards(side || document, 35)) {
+          pushUniqueItem(items, seenUris, seenTitles, card, false);
         }
       }
+      patchMissingArtFromDom(items);
       return { items, total: items.length };
     }
 
@@ -312,7 +401,7 @@
           kind: "track",
           title: t.name || "Track",
           subtitle: t.artists || t.album || "",
-          art: t.art || "",
+          art: normalizeArtUrl(t.art || ""),
           durationMs: Number(t.durationMs) || 0,
         })),
       };
@@ -326,23 +415,37 @@
       const id = m[2];
       if (kind === "playlist" && plat.PlaylistAPI?.getContents) {
         try {
+          let meta = null;
+          if (plat.PlaylistAPI?.getMetadata) {
+            try { meta = await plat.PlaylistAPI.getMetadata(uri); } catch {}
+          }
           const res = await plat.PlaylistAPI.getContents(uri);
           const rows = Array.isArray(res?.items) ? res.items : [];
+          const cleanTracks = rows.slice(0, 80).map((t) => ({
+            uri: t?.uri || "",
+            id: (t?.uri || "").split(":")[2] || "",
+            kind: "track",
+            title: t?.name || "Track",
+            subtitle: (t?.artists || []).map((a) => a?.name).filter(Boolean).join(", "),
+            art: pickArt(t?.album?.images) || pickArt(t?.album?.coverArt) || pickArt(t?.albumOfTrack?.coverArt),
+            durationMs: Number(t?.duration?.milliseconds || t?.duration_ms) || 0,
+          })).filter((x) => x.uri);
+          const resolvedArt =
+            pickArt(meta?.images) ||
+            pickArt(meta?.coverArt) ||
+            pickArt(res?.images) ||
+            pickArt(res?.coverArt) ||
+            normalizeArtUrl(args.art || "") ||
+            scrapeDomArtMap().get(uri) ||
+            "";
+          const total = typeof res?.totalLength === "number" ? res.totalLength : (typeof meta?.totalLength === "number" ? meta.totalLength : cleanTracks.length);
           return {
             uri,
-            title: res?.name || args.title || "Playlist",
-            subtitle: `${rows.length} tracks`,
-            art: pickArt(res?.images) || args.art || "",
-            total: typeof res?.totalLength === "number" ? res.totalLength : rows.length,
-            items: rows.slice(0, 80).map((t) => ({
-              uri: t?.uri || "",
-              id: (t?.uri || "").split(":")[2] || "",
-              kind: "track",
-              title: t?.name || "Track",
-              subtitle: (t?.artists || []).map((a) => a?.name).filter(Boolean).join(", "),
-              art: pickArt(t?.album?.images),
-              durationMs: Number(t?.duration?.milliseconds || t?.duration_ms) || 0,
-            })).filter((x) => x.uri),
+            title: meta?.name || res?.name || args.title || "Playlist",
+            subtitle: meta?.description || `${total} songs`,
+            art: resolvedArt,
+            total,
+            items: cleanTracks,
           };
         } catch {}
       }
@@ -448,6 +551,29 @@
         });
       }
       return { items, total: items.length };
+    }
+
+    if (op === "profile") {
+      let title = "";
+      let art = "";
+      try {
+        if (plat.UserAPI?.getUser) {
+          const u = await plat.UserAPI.getUser();
+          title = String(u?.displayName || u?.display_name || u?.username || "").trim();
+          art = pickArt(u?.images);
+        }
+      } catch {}
+      if (!title || !art) {
+        try {
+          const btn = document.querySelector('[data-testid="user-widget-link"], [data-testid="user-widget-avatar"]');
+          if (btn) {
+            if (!title) title = String(btn.getAttribute("aria-label") || btn.getAttribute("title") || "").trim();
+            const img = btn.querySelector ? btn.querySelector("img") : null;
+            if (!art && img) art = normalizeArtUrl(img.currentSrc || img.getAttribute("src") || "");
+          }
+        } catch {}
+      }
+      return { title: title || "SpotShield", art, items: [], total: 0 };
     }
 
     if (op === "play") {
