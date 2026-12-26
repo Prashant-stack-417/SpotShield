@@ -16,7 +16,7 @@ class SpotShieldStore private constructor(private val appContext: Context) {
         val backgroundPlayback: Boolean = true,
         val pauseOnNoisyAudio: Boolean = true,
         val resumeOnHeadphones: Boolean = false,
-        val userAgentMode: String = "mobile_view",
+        val userAgentMode: String = "native_mobile_ua",
         val mobileResponsiveLayout: Boolean = false,
         val hideUpgradeBanners: Boolean = false
     )
@@ -75,7 +75,7 @@ class SpotShieldStore private constructor(private val appContext: Context) {
             backgroundPlayback = pb.optBoolean("backgroundPlayback", true),
             pauseOnNoisyAudio = pb.optBoolean("pauseOnNoisyAudio", true),
             resumeOnHeadphones = pb.optBoolean("resumeOnHeadphones", false),
-            userAgentMode = pb.optString("userAgentMode", "mobile_view").ifBlank { "mobile_view" },
+            userAgentMode = pb.optString("userAgentMode", "native_mobile_ua").ifBlank { "native_mobile_ua" },
             mobileResponsiveLayout = pb.optBoolean("mobileResponsiveLayout", false),
             hideUpgradeBanners = pb.optBoolean("hideUpgradeBanners", false)
         )

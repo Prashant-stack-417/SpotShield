@@ -125,23 +125,23 @@ class SpotShieldStore private constructor(context: Context) {
             val state = root.optJSONObject("state") ?: return PlaybackPrefs()
             val pb = state.optJSONObject("playback") ?: return PlaybackPrefs()
             return PlaybackPrefs(
-                hideUpgradeBanners = pb.optBoolean("hideUpgradeBanners", true),
+                hideUpgradeBanners = pb.optBoolean("hideUpgradeBanners", false),
                 backgroundPlayback = pb.optBoolean("backgroundPlayback", true),
                 pauseOnNoisyAudio = pb.optBoolean("pauseOnNoisyAudio", true),
                 resumeOnHeadphones = pb.optBoolean("resumeOnHeadphones", false),
-                mobileResponsiveLayout = pb.optBoolean("mobileResponsiveLayout", true),
-                userAgentMode = pb.optString("userAgentMode", "mobile_view")
+                mobileResponsiveLayout = pb.optBoolean("mobileResponsiveLayout", false),
+                userAgentMode = pb.optString("userAgentMode", "native_mobile_ua")
             )
         }
     }
 
     data class PlaybackPrefs(
-        val hideUpgradeBanners: Boolean = true,
+        val hideUpgradeBanners: Boolean = false,
         val backgroundPlayback: Boolean = true,
         val pauseOnNoisyAudio: Boolean = true,
         val resumeOnHeadphones: Boolean = false,
-        val mobileResponsiveLayout: Boolean = true,
-        val userAgentMode: String = "mobile_view"
+        val mobileResponsiveLayout: Boolean = false,
+        val userAgentMode: String = "native_mobile_ua"
     )
 
     companion object {

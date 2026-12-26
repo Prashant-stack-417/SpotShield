@@ -79,7 +79,7 @@ export interface PlaybackSettings {
   pauseOnNoisyAudio: boolean;
   resumeOnHeadphones: boolean;
   mobileResponsiveLayout: boolean;
-  userAgentMode: 'mobile_view' | 'desktop_view' | string;
+  userAgentMode: 'native_mobile_ua' | 'mobile_view' | 'desktop' | string;
 }
 
 export interface SafetySettings {

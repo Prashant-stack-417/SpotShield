@@ -649,7 +649,7 @@
     $$("[data-opt]").forEach((i) => { i.checked = !!S.options[i.dataset.opt]; });
     $$("[data-pb]").forEach((i) => { i.checked = !!(S.playback && S.playback[i.dataset.pb]); });
     const uaSel = $("#ua-mode");
-    if (uaSel) uaSel.value = (S.playback && S.playback.userAgentMode) || "mobile_view";
+    if (uaSel) uaSel.value = (S.playback && S.playback.userAgentMode) || "native_mobile_ua";
     $("#safe-mode-switch").checked = !!(S.safety && S.safety.safeMode);
     $("#safe-mode-banner").hidden = !(S.safety && S.safety.safeMode);
     $("#gh-token").value = S.options.githubToken || "";
@@ -662,8 +662,11 @@
   $$("[data-opt]").forEach((i) => i.addEventListener("change", async () => { S.options[i.dataset.opt] = i.checked; await save(); toast("Saved"); }));
   $$("[data-pb]").forEach((i) => i.addEventListener("change", async () => { S.playback[i.dataset.pb] = i.checked; await save(); toast("Playback preference saved"); }));
   $("#ua-mode")?.addEventListener("change", async (e) => {
-    S.playback.userAgentMode = e.target.value;
+    const mode = e.target.value;
+    S.playback.userAgentMode = mode;
+    S.playback.mobileResponsiveLayout = (mode === "mobile_view");
     await save();
+    renderSettings();
     await api.runtime.sendMessage({ type: "applyLayoutMode" }).catch(() => {});
     toast("Layout mode applied cleanly");
   });

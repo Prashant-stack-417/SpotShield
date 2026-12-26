@@ -93,33 +93,64 @@ export function SettingsScreen({
           }
         />
         <View style={styles.uaBlock}>
-          <Text style={styles.label}>Browser Layout Mode</Text>
-          <View style={styles.btnRow}>
+          <Text style={styles.label}>Spotify Interface Mode</Text>
+          <View style={styles.badgeWrap}>
             <ChipButton
-              label="Mobile View"
-              active={state.playback.userAgentMode !== 'desktop_view'}
+              label="Mobile App UI"
+              active={state.playback.userAgentMode === 'native_mobile_ua'}
               onPress={async () => {
                 await onUpdate(prev => ({
                   ...prev,
-                  playback: {...prev.playback, userAgentMode: 'mobile_view'},
+                  playback: {
+                    ...prev.playback,
+                    userAgentMode: 'native_mobile_ua',
+                    mobileResponsiveLayout: false,
+                  },
                 }));
-                await SpotShieldBridge.reloadPlayer(false);
-                onToast('Switched to Mobile View.');
+                await SpotShieldBridge.reloadPlayer(true);
+                onToast('Switched to pure Spotify Mobile App UI.');
               }}
             />
             <ChipButton
-              label="Desktop View"
-              active={state.playback.userAgentMode === 'desktop_view'}
+              label="Desktop Full"
+              active={state.playback.userAgentMode === 'desktop'}
               onPress={async () => {
                 await onUpdate(prev => ({
                   ...prev,
-                  playback: {...prev.playback, userAgentMode: 'desktop_view'},
+                  playback: {
+                    ...prev.playback,
+                    userAgentMode: 'desktop',
+                    mobileResponsiveLayout: false,
+                  },
                 }));
-                await SpotShieldBridge.reloadPlayer(false);
-                onToast('Switched to Desktop View.');
+                await SpotShieldBridge.reloadPlayer(true);
+                onToast('Switched to Desktop Full UI.');
+              }}
+            />
+            <ChipButton
+              label="Mobile Adapter"
+              active={
+                state.playback.userAgentMode !== 'native_mobile_ua' &&
+                state.playback.userAgentMode !== 'desktop'
+              }
+              onPress={async () => {
+                await onUpdate(prev => ({
+                  ...prev,
+                  playback: {
+                    ...prev.playback,
+                    userAgentMode: 'mobile_view',
+                    mobileResponsiveLayout: true,
+                  },
+                }));
+                await SpotShieldBridge.reloadPlayer(true);
+                onToast('Switched to Mobile Adapter (full stream + Spicetify).');
               }}
             />
           </View>
+          <Text style={styles.modeNote}>
+            Mobile App UI loads Spotify&apos;s untouched mobile site. If Spotify limits full playback
+            or Spicetify hooks there, switch to Desktop Full or Mobile Adapter.
+          </Text>
         </View>
         <ToggleRow
           label="Hide Spotify upgrade banners"
@@ -388,6 +419,7 @@ const styles = StyleSheet.create({
   flex: {flex: 1},
   label: {color: colors.subtext, fontSize: 12, fontWeight: '600'},
   hint: {color: colors.warn, fontSize: 12},
+  modeNote: {color: colors.subtext, fontSize: 12, lineHeight: 16},
   input: {
     minHeight: 44,
     backgroundColor: colors.bg,

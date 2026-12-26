@@ -58,7 +58,7 @@ test("compilePayload enforces Safe Mode and explicit extension consent", () => {
   assert.equal(payload.playback.mobileResponsiveLayout, false);
   assert.equal(payload.playback.hideUpgradeBanners, false);
   assert.equal(payload.topbarButton, false);
-  assert.equal(payload.playback.userAgentMode, "mobile_view");
+  assert.equal(payload.playback.userAgentMode, "native_mobile_ua");
   assert.equal(payload.scripts.length, 1);
   assert.equal(payload.scripts[0].id, "ext-consented");
   assert.ok(payload.colorsCSS.includes("--spice-button: #1ed760"));

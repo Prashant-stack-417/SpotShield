@@ -152,7 +152,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
       pauseOnNoisyAudio: true,
       resumeOnHeadphones: false,
       mobileResponsiveLayout: false,
-      userAgentMode: "mobile_view",
+      userAgentMode: "native_mobile_ua",
     },
     safety: {
       safeMode: false,

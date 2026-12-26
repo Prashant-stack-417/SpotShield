@@ -5,6 +5,13 @@ on:
     branches:
       - main
       - feat/react-native
+    paths:
+      - "react-native/**"
+      - "core/**"
+      - "modules/**"
+      - "extension/**"
+      - "scripts/build-bundle.mjs"
+      - ".github/workflows/react-native-apk.yml"
   pull_request:
     branches:
       - main
@@ -19,10 +26,15 @@ on:
   workflow_dispatch:
     inputs:
       abis:
-        description: "Optional comma-separated ABI filter (e.g. arm64-v8a for OnePlus 11)"
+        description: "Comma-separated ABIs (default: arm64-v8a,armeabi-v7a for all real phones)"
         required: false
-        default: ""
+        default: "arm64-v8a,armeabi-v7a"
         type: string
+      release_check:
+        description: "Also run ProGuard assembleRelease check when unsigned"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -60,6 +72,11 @@ jobs:
         with:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-home-cache-cleanup: true
 
       - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.2.13676358'
@@ -103,20 +120,28 @@ jobs:
             echo "Release signing secrets not set; will stage standalone debug Spotify.apk."
           fi
 
-      - name: Build React Native debug APK and ProGuard release check
+      - name: Build React Native APK
         working-directory: react-native/android
         env:
-          ABIS: ${{ github.event.inputs.abis }}
+          ABIS: ${{ github.event.inputs.abis || 'arm64-v8a,armeabi-v7a' }}
+          SIGNED: ${{ steps.keystore.outputs.signed }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_CHECK: ${{ github.event.inputs.release_check }}
           SPOTSHIELD_KEYSTORE_PASSWORD: ${{ secrets.SPOTSHIELD_KEYSTORE_PASSWORD }}
           SPOTSHIELD_KEY_ALIAS: ${{ secrets.SPOTSHIELD_KEY_ALIAS }}
           SPOTSHIELD_KEY_PASSWORD: ${{ secrets.SPOTSHIELD_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          GRADLE_ARGS=(--no-daemon)
-          if [ -n "$ABIS" ]; then
-            GRADLE_ARGS+=("-PspotshieldAbis=$ABIS")
+          GRADLE_ARGS=(--no-daemon --build-cache --parallel "-PreactNativeArchitectures=$ABIS" "-PspotshieldAbis=$ABIS")
+          if [ "$SIGNED" = "true" ]; then
+            TASKS=(assembleRelease)
+          elif [ "$EVENT_NAME" = "pull_request" ] || [ "$RELEASE_CHECK" = "true" ]; then
+            TASKS=(assembleDebug assembleRelease)
+          else
+            TASKS=(assembleDebug)
           fi
-          ./gradlew "${GRADLE_ARGS[@]}" assembleDebug assembleRelease
+          echo "Building ABIs=$ABIS tasks=${TASKS[*]}"
+          ./gradlew "${GRADLE_ARGS[@]}" "${TASKS[@]}"
 
       - name: Stage APK artifact
         env:
