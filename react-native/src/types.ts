@@ -79,7 +79,7 @@ export interface PlaybackSettings {
   pauseOnNoisyAudio: boolean;
   resumeOnHeadphones: boolean;
   mobileResponsiveLayout: boolean;
-  userAgentMode: 'native_mobile_ua' | 'mobile_view' | 'desktop' | string;
+  userAgentMode: 'native_mobile_ua' | 'native_mobile_shell' | 'mobile_view' | 'desktop' | string;
 }
 
 export interface SafetySettings {
@@ -216,3 +216,28 @@ export interface ValidationResult {
   detected: string[];
   package: Record<string, unknown>;
 }
+
+export type CatalogKind = 'track' | 'playlist' | 'album' | 'artist' | 'liked';
+
+export interface CatalogItem {
+  uri: string;
+  id: string;
+  kind: CatalogKind;
+  title: string;
+  subtitle: string;
+  art: string;
+  durationMs: number;
+}
+
+export interface CatalogResponse {
+  ok?: boolean;
+  uri?: string;
+  title?: string;
+  subtitle?: string;
+  art?: string;
+  total?: number;
+  items?: CatalogItem[];
+  error?: string;
+}
+
+export type MobileShellTab = 'home' | 'search' | 'library' | 'spotshield';

@@ -161,6 +161,20 @@ class SpotShieldBridgeModule(
     }
 
     @ReactMethod
+    fun catalogRequest(op: String, argsJson: String, promise: Promise) {
+        UiThreadUtil.runOnUiThread {
+            val host = hostOrNull()
+            if (host == null) {
+                promise.resolve("{\"error\":\"Player not initialized.\"}")
+                return@runOnUiThread
+            }
+            host.requestCatalog(op, argsJson) { json ->
+                promise.resolve(json)
+            }
+        }
+    }
+
+    @ReactMethod
     fun reloadPlayer(forceReload: Boolean, promise: Promise) {
         UiThreadUtil.runOnUiThread {
             try {

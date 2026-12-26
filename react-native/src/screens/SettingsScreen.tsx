@@ -96,6 +96,22 @@ export function SettingsScreen({
           <Text style={styles.label}>Spotify Interface Mode</Text>
           <View style={styles.badgeWrap}>
             <ChipButton
+              label="Native Mobile UI"
+              active={state.playback.userAgentMode === 'native_mobile_shell'}
+              onPress={async () => {
+                await onUpdate(prev => ({
+                  ...prev,
+                  playback: {
+                    ...prev.playback,
+                    userAgentMode: 'native_mobile_shell',
+                    mobileResponsiveLayout: false,
+                  },
+                }));
+                await SpotShieldBridge.reloadPlayer(false);
+                onToast('Switched to Native Mobile UI (Desktop stream underneath).');
+              }}
+            />
+            <ChipButton
               label="Mobile App UI"
               active={state.playback.userAgentMode === 'native_mobile_ua'}
               onPress={async () => {
@@ -130,6 +146,7 @@ export function SettingsScreen({
             <ChipButton
               label="Mobile Adapter"
               active={
+                state.playback.userAgentMode !== 'native_mobile_shell' &&
                 state.playback.userAgentMode !== 'native_mobile_ua' &&
                 state.playback.userAgentMode !== 'desktop'
               }
@@ -148,8 +165,9 @@ export function SettingsScreen({
             />
           </View>
           <Text style={styles.modeNote}>
-            Mobile App UI loads Spotify&apos;s untouched mobile site. If Spotify limits full playback
-            or Spicetify hooks there, switch to Desktop Full or Mobile Adapter.
+            Native Mobile UI runs Spotify Desktop Web hidden underneath for full streaming while
+            showing native Home, Search, Library, and Now Playing screens. Mobile App UI loads
+            Spotify&apos;s untouched mobile site.
           </Text>
         </View>
         <ToggleRow

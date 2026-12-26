@@ -92,6 +92,7 @@ class PlayerHost private constructor(activity: Activity) {
     private val shuffleOrderVerifier = ShuffleOrderVerifier(maxHistory = 20)
 
     private val sandboxStatuses = HashMap<String, JSONObject>()
+    private val uiCatalogPending = HashMap<String, (String) -> Unit>()
     private val sandboxHost: ExtensionSandboxHost = ExtensionSandboxHost(
         appContext,
         object : ExtensionSandboxHost.Callback {
@@ -298,6 +299,7 @@ class PlayerHost private constructor(activity: Activity) {
                 playerPort = null
                 handshakeInProgress = false
                 handshakeConfirmed = false
+                failPendingCatalogRequests("Spotify WebView renderer exited.")
                 main.post { listener?.onRendererGone(crashed) }
                 return true
             }
@@ -579,6 +581,7 @@ class PlayerHost private constructor(activity: Activity) {
         listener = null
         try { playerPort?.close() } catch (_: Exception) {}
         playerPort = null
+        failPendingCatalogRequests("Player destroyed.")
         sandboxHost.destroy()
         web.destroy()
         synchronized(Companion) {
@@ -724,6 +727,71 @@ class PlayerHost private constructor(activity: Activity) {
         }.start()
     }
 
+    fun requestCatalog(op: String, argsJson: String, onDone: (String) -> Unit) {
+        main.post {
+            if (!ALLOWED_UI_CATALOG_OPS.contains(op)) {
+                onDone(JSONObject().put("error", "Unsupported catalog op").toString())
+                return@post
+            }
+            if (playerPort == null || !WebViewPolicy.isPlayerUrl(web.url)) {
+                onDone(JSONObject().put("error", "Open Spotify Web Player once to sign in and connect.").toString())
+                return@post
+            }
+            val reqId = "ui:${java.util.UUID.randomUUID()}"
+            val argsObj = try { JSONObject(argsJson.ifBlank { "{}" }) } catch (_: Exception) { JSONObject() }
+            uiCatalogPending[reqId] = onDone
+            postToPlayerPort(
+                JSONObject()
+                    .put("type", "uiCatalog")
+                    .put("reqId", reqId)
+                    .put("op", op)
+                    .put("args", argsObj)
+            )
+            main.postDelayed({
+                val cb = uiCatalogPending.remove(reqId)
+                cb?.invoke(JSONObject().put("error", "Spotify Web Player request timed out.").toString())
+            }, 8_000L)
+        }
+    }
+
+    private fun failPendingCatalogRequests(reason: String) {
+        val pending = ArrayList(uiCatalogPending.values)
+        uiCatalogPending.clear()
+        val payload = JSONObject().put("error", reason).toString()
+        pending.forEach { it.invoke(payload) }
+    }
+
+    private fun sanitizeCatalogResult(raw: Any?): JSONObject {
+        val src = raw as? JSONObject ?: return JSONObject().put("items", JSONArray()).put("total", 0)
+        val out = JSONObject()
+        if (src.has("ok")) out.put("ok", src.optBoolean("ok", false))
+        if (src.has("uri")) out.put("uri", BridgeSecurityPolicy.clipText(src.optString("uri", ""), 140))
+        if (src.has("title")) out.put("title", BridgeSecurityPolicy.clipText(src.optString("title", ""), 160))
+        if (src.has("subtitle")) out.put("subtitle", BridgeSecurityPolicy.clipText(src.optString("subtitle", ""), 200))
+        if (src.has("art")) out.put("art", BridgeSecurityPolicy.sanitizeImageUrl(src.optString("art", "")))
+        if (src.has("total")) out.put("total", src.optInt("total", 0))
+        val rawItems = src.optJSONArray("items")
+        if (rawItems != null) {
+            val clean = JSONArray()
+            val max = minOf(rawItems.length(), 80)
+            for (i in 0 until max) {
+                val it = rawItems.optJSONObject(i) ?: continue
+                clean.put(
+                    JSONObject()
+                        .put("uri", BridgeSecurityPolicy.clipText(it.optString("uri", ""), 140))
+                        .put("id", BridgeSecurityPolicy.clipText(it.optString("id", ""), 80))
+                        .put("kind", BridgeSecurityPolicy.clipText(it.optString("kind", "track"), 20))
+                        .put("title", BridgeSecurityPolicy.clipText(it.optString("title", ""), 160))
+                        .put("subtitle", BridgeSecurityPolicy.clipText(it.optString("subtitle", ""), 180))
+                        .put("art", BridgeSecurityPolicy.sanitizeImageUrl(it.optString("art", "")))
+                        .put("durationMs", it.optLong("durationMs", 0L).coerceAtLeast(0L))
+                )
+            }
+            out.put("items", clean)
+        }
+        return out
+    }
+
     fun dispatchCommand(cmd: String) {
         main.post {
             if (playerPort != null && WebViewPolicy.isPlayerUrl(web.url)) {
@@ -776,7 +844,19 @@ class PlayerHost private constructor(activity: Activity) {
                     } else {
                         val reqId = msg.optString("reqId", "")
                         val err = msg.optString("error", "").takeIf { it.isNotBlank() }
-                        sandboxHost.sendRpcResult(reqId, msg.opt("result"), err)
+                        if (reqId.startsWith("ui:")) {
+                            val cb = uiCatalogPending.remove(reqId)
+                            if (cb != null) {
+                                val resp = if (err != null) {
+                                    JSONObject().put("error", AuthSessionPolicy.redactSensitiveText(BridgeSecurityPolicy.clipText(err, 220)))
+                                } else {
+                                    sanitizeCatalogResult(msg.opt("result"))
+                                }
+                                cb.invoke(resp.toString())
+                            }
+                        } else {
+                            sandboxHost.sendRpcResult(reqId, msg.opt("result"), err)
+                        }
                     }
                 }
             }
@@ -1031,6 +1111,7 @@ class PlayerHost private constructor(activity: Activity) {
         private const val TAG = "SpotShieldPlayerHost"
         private const val CSS_MAP_URL = "https://raw.githubusercontent.com/spicetify/cli/main/css-map.json"
         private const val CSS_MAP_TTL_MS = 24 * 60 * 60 * 1000L
+        private val ALLOWED_UI_CATALOG_OPS = setOf("home", "library", "likedTracks", "playlistTracks", "search", "play")
 
         @SuppressLint("StaticFieldLeak")
         @Volatile

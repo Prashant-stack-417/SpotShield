@@ -19,14 +19,18 @@ import {useSpotShieldState} from './src/hooks/useSpotShieldState';
 import {SpotShieldBridge} from './src/native/SpotShieldBridge';
 import {ColorsScreen} from './src/screens/ColorsScreen';
 import {CssScreen} from './src/screens/CssScreen';
+import {HomeScreen} from './src/screens/HomeScreen';
 import {LibraryScreen} from './src/screens/LibraryScreen';
 import {PlayerScreen} from './src/screens/PlayerScreen';
+import {PlaylistDetailScreen} from './src/screens/PlaylistDetailScreen';
 import {PluginsScreen} from './src/screens/PluginsScreen';
+import {SearchScreen} from './src/screens/SearchScreen';
 import {SettingsScreen} from './src/screens/SettingsScreen';
 import {SnippetsScreen} from './src/screens/SnippetsScreen';
+import {SpotifyLibraryScreen} from './src/screens/SpotifyLibraryScreen';
 import {ThemesScreen} from './src/screens/ThemesScreen';
 import {colors, radius, touchTarget} from './src/theme';
-import type {TabId} from './src/types';
+import type {CatalogItem, MobileShellTab, TabId} from './src/types';
 
 const TABS: Array<{id: TabId; label: string; glyph: string}> = [
   {id: 'themes', label: 'Themes', glyph: '◐'},
@@ -38,12 +42,22 @@ const TABS: Array<{id: TabId; label: string; glyph: string}> = [
   {id: 'settings', label: 'Settings', glyph: '⚙'},
 ];
 
+const SHELL_TABS: Array<{id: MobileShellTab; label: string; glyph: string}> = [
+  {id: 'home', label: 'Home', glyph: '⌂'},
+  {id: 'search', label: 'Search', glyph: '⌕'},
+  {id: 'library', label: 'Library', glyph: '▤'},
+  {id: 'spotshield', label: 'SpotShield', glyph: '⚙'},
+];
+
 function SpotShieldShell() {
   const {width, height} = useWindowDimensions();
   const isLandscape = width >= 680 && height <= 500;
 
   const [dashOpen, setDashOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('themes');
+  const [shellTab, setShellTab] = useState<MobileShellTab>('home');
+  const [selectedPlaylist, setSelectedPlaylist] = useState<CatalogItem | null>(null);
+  const [showWebOverride, setShowWebOverride] = useState(false);
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
 
@@ -68,6 +82,9 @@ function SpotShieldShell() {
     resetAll,
   } = useSpotShieldState(openDashboard);
 
+  const isShellMode = state.playback.userAgentMode === 'native_mobile_shell';
+  const showMobileShell = isShellMode && !dashOpen && !showWebOverride;
+
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (queueOpen) {
@@ -82,7 +99,14 @@ function SpotShieldShell() {
         setDashOpen(false);
         return true;
       }
-      // Defer WebView history / minimize to native bridge asynchronously.
+      if (selectedPlaylist) {
+        setSelectedPlaylist(null);
+        return true;
+      }
+      if (isShellMode && showWebOverride) {
+        setShowWebOverride(false);
+        return true;
+      }
       SpotShieldBridge.canGoBack().then(can => {
         if (can) {
           SpotShieldBridge.goBack();
@@ -93,7 +117,7 @@ function SpotShieldShell() {
       return true;
     });
     return () => sub.remove();
-  }, [dashOpen, nowPlayingOpen, queueOpen]);
+  }, [dashOpen, isShellMode, nowPlayingOpen, queueOpen, selectedPlaylist, showWebOverride]);
 
   const sendPlayerCmd = useCallback(
     async (cmd: string) => {
@@ -106,9 +130,62 @@ function SpotShieldShell() {
   );
 
   const openLikedSongs = useCallback(async () => {
+    if (isShellMode) {
+      setDashOpen(false);
+      setShowWebOverride(false);
+      setShellTab('library');
+      setSelectedPlaylist({
+        uri: 'spotify:collection:tracks',
+        id: 'liked',
+        kind: 'liked',
+        title: 'Liked Songs',
+        subtitle: 'Saved tracks in your Spotify library',
+        art: '',
+        durationMs: 0,
+      });
+      return;
+    }
     setDashOpen(false);
     await SpotShieldBridge.playerCommand('openLikedSongs');
-  }, []);
+  }, [isShellMode]);
+
+  const handleCatalogSelect = useCallback(
+    async (item: CatalogItem) => {
+      if (item.kind === 'liked' || item.kind === 'playlist' || item.kind === 'album') {
+        setSelectedPlaylist(item);
+        return;
+      }
+      if (item.kind === 'artist') {
+        showToast(`Opened ${item.title} in Web View`);
+        setShowWebOverride(true);
+        return;
+      }
+      const res = await SpotShieldBridge.catalogRequest('play', {uri: item.uri});
+      if (res.error) {
+        showToast(res.error, true);
+      } else {
+        setNowPlayingOpen(true);
+      }
+    },
+    [showToast],
+  );
+
+  const handlePlayPlaylistTrack = useCallback(
+    async (uris: string[], index: number, contextUri?: string) => {
+      const targetUri = uris[index] || uris[0];
+      if (!targetUri) return;
+      const args = contextUri
+        ? {uri: targetUri, contextUri}
+        : {uris, index, uri: targetUri};
+      const res = await SpotShieldBridge.catalogRequest('play', args);
+      if (res.error) {
+        showToast(res.error, true);
+      } else {
+        setNowPlayingOpen(true);
+      }
+    },
+    [showToast],
+  );
 
   const renderTabContent = () => {
     switch (activeTab) {
@@ -193,6 +270,14 @@ function SpotShieldShell() {
               accessibilityLabel="Toggle SpotShield engine"
             />
           ) : null}
+          {isShellMode && !dashOpen && showWebOverride ? (
+            <TouchableOpacity
+              onPress={() => setShowWebOverride(false)}
+              accessibilityRole="button"
+              style={styles.headerAction}>
+              <Text style={styles.headerActionText}>Mobile UI</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             onPress={() => SpotShieldBridge.reloadPlayer(true)}
             accessibilityRole="button"
@@ -214,7 +299,67 @@ function SpotShieldShell() {
 
       <View style={styles.content}>
         {/* Keep PlayerScreen mounted permanently so audio & cookies stay alive. */}
-        <PlayerScreen hidden={dashOpen} />
+        <PlayerScreen hidden={dashOpen || showMobileShell} />
+
+        {showMobileShell ? (
+          <View style={styles.shell}>
+            <View style={styles.screenArea}>
+              {selectedPlaylist ? (
+                <PlaylistDetailScreen
+                  item={selectedPlaylist}
+                  onBack={() => setSelectedPlaylist(null)}
+                  onPlayTrack={handlePlayPlaylistTrack}
+                />
+              ) : shellTab === 'search' ? (
+                <SearchScreen onSelectItem={handleCatalogSelect} />
+              ) : shellTab === 'library' ? (
+                <SpotifyLibraryScreen
+                  onSelectItem={handleCatalogSelect}
+                  onOpenWebPlayer={() => setShowWebOverride(true)}
+                />
+              ) : (
+                <HomeScreen
+                  onSelectItem={handleCatalogSelect}
+                  onOpenWebPlayer={() => setShowWebOverride(true)}
+                />
+              )}
+            </View>
+            <MiniPlayer
+              track={track}
+              onOpenNowPlaying={() => setNowPlayingOpen(true)}
+              onTogglePlay={() => sendPlayerCmd('toggle')}
+              onNext={() => sendPlayerCmd('next')}
+            />
+            <View style={styles.shellBar}>
+              {SHELL_TABS.map(tab => {
+                const active = tab.id !== 'spotshield' && shellTab === tab.id && !selectedPlaylist;
+                return (
+                  <TouchableOpacity
+                    key={tab.id}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      if (tab.id === 'spotshield') {
+                        openDashboard();
+                        return;
+                      }
+                      setSelectedPlaylist(null);
+                      setShellTab(tab.id);
+                    }}
+                    accessibilityRole="tab"
+                    accessibilityState={{selected: active}}
+                    style={styles.shellTab}>
+                    <Text style={[styles.shellGlyph, active && styles.shellActive]}>
+                      {tab.glyph}
+                    </Text>
+                    <Text numberOfLines={1} style={[styles.shellLabel, active && styles.shellActive]}>
+                      {tab.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
 
         {dashOpen ? (
           <View style={[styles.dashboard, isLandscape && styles.dashboardLandscape]}>
@@ -428,5 +573,43 @@ const styles = StyleSheet.create({
   },
   navTextActive: {
     color: colors.accent,
+  },
+  shell: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#121212',
+    flexDirection: 'column',
+  },
+  shellBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    backgroundColor: '#121212',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+    paddingVertical: 4,
+  },
+  shellTab: {
+    flex: 1,
+    minHeight: touchTarget.min,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  shellGlyph: {
+    color: '#a7a7a7',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  shellLabel: {
+    color: '#a7a7a7',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  shellActive: {
+    color: '#ffffff',
   },
 });

@@ -6,13 +6,14 @@ import {
   type EmitterSubscription,
   type ViewProps,
 } from 'react-native';
-import type {AppInfo, PlaybackAudit, TrackState} from '../types';
+import type {AppInfo, CatalogResponse, PlaybackAudit, TrackState} from '../types';
 
 export interface SpotShieldNativeApi {
   getState(): Promise<string>;
   setState(patchJson: string): Promise<boolean>;
   getAppInfo(): Promise<AppInfo>;
   playerCommand(cmd: string): Promise<boolean>;
+  catalogRequest(op: string, argsJson: string): Promise<string>;
   reloadPlayer(forceReload: boolean): Promise<boolean>;
   getDiagnostics(): Promise<string>;
   getPlaybackAudit(): Promise<string>;
@@ -53,6 +54,7 @@ const mockBridge: SpotShieldNativeApi = {
     sandboxUrl: 'https://appassets.androidplatform.net/ui/ext-sandbox.html',
   }),
   playerCommand: async () => false,
+  catalogRequest: async () => '{"error":"Native player unavailable"}',
   reloadPlayer: async () => false,
   getDiagnostics: async () => 'SpotShield Web 1.0.0 (native bridge unavailable)',
   getPlaybackAudit: async () => '{}',
@@ -125,6 +127,13 @@ export const SpotShieldBridge = {
   setState: (patch: Record<string, unknown>) => bridge.setState(JSON.stringify(patch)),
   getAppInfo: () => bridge.getAppInfo(),
   playerCommand: (cmd: string) => bridge.playerCommand(cmd),
+  catalogRequest: async (
+    op: 'home' | 'library' | 'likedTracks' | 'playlistTracks' | 'search' | 'play',
+    args: Record<string, unknown> = {},
+  ): Promise<CatalogResponse> => {
+    const raw = await bridge.catalogRequest(op, JSON.stringify(args));
+    return safeJsonParse<CatalogResponse>(raw, {error: 'Invalid response from player bridge.'});
+  },
   reloadPlayer: (forceReload = true) => bridge.reloadPlayer(forceReload),
   getDiagnostics: () => bridge.getDiagnostics(),
   getPlaybackAudit: async (): Promise<PlaybackAudit> => {
