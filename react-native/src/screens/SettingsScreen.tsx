@@ -83,7 +83,7 @@ export function SettingsScreen({
         />
         <ToggleRow
           label="Mobile-responsive layout"
-          hint="Adapts desktop Spotify controls for 360–430dp phones."
+          hint="Off keeps Spotify's pure original UI. Turn on only if you want SpotShield's mobile CSS adapter."
           value={state.playback.mobileResponsiveLayout}
           onChange={v =>
             onUpdate(prev => ({

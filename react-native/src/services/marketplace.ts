@@ -8,11 +8,24 @@ const BLACKLIST_URL = `https://raw.githubusercontent.com/${MARKET_OWNER}/${MARKE
 const SNIPPETS_URL = `https://raw.githubusercontent.com/${MARKET_OWNER}/${MARKET_REPO}/${MARKET_BRANCH}/resources/snippets.json`;
 const THEMES_MANIFEST_URL =
   'https://raw.githubusercontent.com/spicetify/spicetify-themes/master/manifest.json';
-const EXT_MANIFEST_URL =
-  'https://raw.githubusercontent.com/spicetify/cli/main/Extensions/manifest.json';
+const OFFICIAL_EXT_CONTENTS_URL =
+  'https://api.github.com/repos/spicetify/cli/contents/Extensions';
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const cache = new Map<string, {t: number; v: unknown}>();
+
+const OFFICIAL_EXT_DESCRIPTIONS: Record<string, string> = {
+  'autoSkipExplicit.js': 'Automatically skips explicit tracks.',
+  'autoSkipVideo.js': 'Automatically skips video tracks.',
+  'bookmark.js': 'Save and jump back to pages, tracks, and timestamps.',
+  'fullAppDisplay.js': 'Fullscreen minimalist album art & playback display.',
+  'keyboardShortcut.js': 'Extra keyboard shortcuts for Spotify Web Player.',
+  'loopyLoop.js': 'Loop a custom A–B section inside any track.',
+  'popupLyrics.js': 'Floating lyrics popup window.',
+  'shuffle+.js': 'Fisher-Yates queue shuffler via Spicetify.Player API.',
+  'trashbin.js': 'Auto-skip disliked tracks and artists inside sandbox.',
+  'webnowplaying.js': 'Broadcasts playback metadata to WebNowPlaying clients.',
+};
 
 export const CURATED_SNIPPETS: MarketplaceSnippet[] = [
   {
@@ -95,40 +108,31 @@ export const CURATED_THEMES: MarketplaceEntry[] = [
   },
 ];
 
-export const CURATED_EXTENSIONS: MarketplaceEntry[] = [
-  {
-    kind: 'extension',
-    key: 'spicetify/cli:shuffle+.js',
-    name: 'Shuffle+',
-    description: 'Fisher-Yates queue shuffler via Spicetify.Player API.',
-    author: 'spicetify',
-    owner: 'spicetify',
-    repo: 'cli',
-    branch: 'main',
-    stars: 19000,
-    official: true,
-    tags: ['official', 'queue'],
-    url: 'https://github.com/spicetify/cli',
-    preview: null,
-    main: 'Extensions/shuffle+.js',
-  },
-  {
-    kind: 'extension',
-    key: 'spicetify/cli:trashbin.js',
-    name: 'Trashbin',
-    description: 'Auto-skip disliked tracks and artists inside sandbox.',
-    author: 'spicetify',
-    owner: 'spicetify',
-    repo: 'cli',
-    branch: 'main',
-    stars: 19000,
-    official: true,
-    tags: ['official', 'playback'],
-    url: 'https://github.com/spicetify/cli',
-    preview: null,
-    main: 'Extensions/trashbin.js',
-  },
-];
+export const CURATED_EXTENSIONS: MarketplaceEntry[] = Object.entries(
+  OFFICIAL_EXT_DESCRIPTIONS,
+).map(([fileName, description]) => ({
+  kind: 'extension' as const,
+  key: `spicetify/cli:${fileName}`,
+  name: fileName.replace(/\.js$/i, ''),
+  description,
+  author: 'spicetify',
+  owner: 'spicetify',
+  repo: 'cli',
+  branch: 'main',
+  stars: 19000,
+  official: true,
+  tags: ['official'],
+  url: `https://github.com/spicetify/cli/blob/main/Extensions/${fileName}`,
+  preview: null,
+  main: `Extensions/${fileName}`,
+}));
+
+export interface CatalogPageResult {
+  entries: MarketplaceEntry[];
+  totalCount: number;
+  hasMore: boolean;
+  page: number;
+}
 
 export function rawFromGithubUrl(url: string): string {
   const m = String(url || '').match(
@@ -141,6 +145,35 @@ export function isSafeHttpsUrl(url: string): boolean {
   return /^https:\/\/[^\s"'<>]+$/i.test(String(url || '').trim());
 }
 
+export function parseOfficialExtensionFiles(
+  files: Array<Record<string, unknown>>,
+): MarketplaceEntry[] {
+  if (!Array.isArray(files)) return CURATED_EXTENSIONS;
+  const entries: MarketplaceEntry[] = [];
+  for (const file of files) {
+    const name = typeof file?.name === 'string' ? file.name : '';
+    const filePath = typeof file?.path === 'string' ? file.path : `Extensions/${name}`;
+    if (!name.toLowerCase().endsWith('.js')) continue;
+    entries.push({
+      kind: 'extension',
+      key: `spicetify/cli:${name}`,
+      name: name.replace(/\.js$/i, ''),
+      description: OFFICIAL_EXT_DESCRIPTIONS[name] || 'Official Spicetify extension.',
+      author: 'spicetify',
+      owner: 'spicetify',
+      repo: 'cli',
+      branch: 'main',
+      stars: 19000,
+      official: true,
+      tags: ['official'],
+      url: `https://github.com/spicetify/cli/blob/main/${filePath}`,
+      preview: null,
+      main: filePath,
+    });
+  }
+  return entries.length ? entries : CURATED_EXTENSIONS;
+}
+
 async function fetchWithAuth(url: string, githubToken: string, asText = false): Promise<any> {
   const headers: Record<string, string> = {};
   if (githubToken && url.startsWith('https://api.github.com/')) {
@@ -148,7 +181,7 @@ async function fetchWithAuth(url: string, githubToken: string, asText = false): 
   }
   const res = await fetch(url, {headers});
   if ((res.status === 403 || res.status === 429) && url.includes('api.github.com')) {
-    throw new Error('GitHub rate limit reached. Add an optional token in Settings.');
+    throw new Error('GitHub API rate limit reached. Add a GitHub token in Settings.');
   }
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
@@ -166,11 +199,30 @@ async function cached<T>(key: string, loader: () => Promise<T>): Promise<T> {
   return value;
 }
 
+async function runPool<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let cursor = 0;
+  const lanes = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(
+    Array.from({length: lanes}, async () => {
+      while (cursor < items.length) {
+        const idx = cursor++;
+        out[idx] = await worker(items[idx]);
+      }
+    }),
+  );
+  return out;
+}
+
 export async function fetchBlacklist(githubToken: string): Promise<Set<string>> {
   try {
     const repos = await cached('blacklist', async () => {
-      const json = (await fetchWithAuth(BLACKLIST_URL, githubToken)) as {repos?: string[]};
-      return (json.repos || [])
+      const j = (await fetchWithAuth(BLACKLIST_URL, githubToken)) as {repos?: string[]};
+      return (j.repos || [])
         .filter(r => r.startsWith('http'))
         .map(r => r.toLowerCase().replace(/\/$/, ''));
     });
@@ -183,13 +235,17 @@ export async function fetchBlacklist(githubToken: string): Promise<Set<string>> 
 export async function fetchSnippets(githubToken: string): Promise<MarketplaceSnippet[]> {
   try {
     return await cached('snippets', async () => {
-      const list = (await fetchWithAuth(SNIPPETS_URL, githubToken)) as Array<Record<string, unknown>>;
+      const list = (await fetchWithAuth(SNIPPETS_URL, githubToken)) as Array<
+        Record<string, unknown>
+      >;
       if (!Array.isArray(list)) return CURATED_SNIPPETS;
       return list
         .filter(item => item && typeof item.title === 'string' && typeof item.code === 'string')
-        .slice(0, 80)
         .map((item, idx) => ({
-          id: `mkt-snip-${idx}-${String(item.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24)}`,
+          id: `mkt-snip-${idx}-${String(item.title)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .slice(0, 24)}`,
           title: String(item.title),
           description: String(item.description || ''),
           code: String(item.code),
@@ -267,7 +323,9 @@ function normalizeManifestEntry(
 export async function fetchThemesCatalog(githubToken: string): Promise<MarketplaceEntry[]> {
   try {
     return await cached('themes-catalog', async () => {
-      const list = (await fetchWithAuth(THEMES_MANIFEST_URL, githubToken)) as Array<Record<string, unknown>>;
+      const list = (await fetchWithAuth(THEMES_MANIFEST_URL, githubToken)) as Array<
+        Record<string, unknown>
+      >;
       if (!Array.isArray(list)) return CURATED_THEMES;
       const out = list
         .map(item =>
@@ -281,21 +339,163 @@ export async function fetchThemesCatalog(githubToken: string): Promise<Marketpla
   }
 }
 
-export async function fetchExtensionsCatalog(githubToken: string): Promise<MarketplaceEntry[]> {
+export async function fetchOfficialExtensions(
+  githubToken: string,
+): Promise<MarketplaceEntry[]> {
   try {
-    return await cached('extensions-catalog', async () => {
-      const blocked = await fetchBlacklist(githubToken);
-      const list = (await fetchWithAuth(EXT_MANIFEST_URL, githubToken)) as Array<Record<string, unknown>>;
-      const official = Array.isArray(list)
-        ? list
-            .map(item => normalizeManifestEntry(item, 'spicetify', 'cli', 'main', 'extension', true))
-            .filter((x): x is MarketplaceEntry => x !== null)
-            .filter(x => !blocked.has(x.url.toLowerCase().replace(/\/$/, '')))
-        : [];
-      return official.length ? official : CURATED_EXTENSIONS;
+    return await cached('official-extensions', async () => {
+      const files = (await fetchWithAuth(OFFICIAL_EXT_CONTENTS_URL, githubToken)) as Array<
+        Record<string, unknown>
+      >;
+      return parseOfficialExtensionFiles(files);
     });
   } catch {
     return CURATED_EXTENSIONS;
+  }
+}
+
+export function buildTopicSearchUrl(
+  kind: 'theme' | 'extension',
+  query: string,
+  page = 1,
+  perPage = 30,
+): string {
+  const topic = kind === 'theme' ? 'spicetify-themes' : 'spicetify-extensions';
+  const clean = String(query || '').trim().replace(/[^\w\s-]/g, '');
+  const q = clean ? `${clean} topic:${topic}` : `topic:${topic}`;
+  const safePage = Math.max(1, Math.floor(page));
+  const safePerPage = Math.max(1, Math.min(50, Math.floor(perPage)));
+  return `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=${safePerPage}&page=${safePage}`;
+}
+
+export async function searchCommunityCatalogPage(
+  kind: 'theme' | 'extension',
+  query: string,
+  githubToken: string,
+  page = 1,
+  perPage = 30,
+): Promise<CatalogPageResult> {
+  const blocked = await fetchBlacklist(githubToken);
+  const url = buildTopicSearchUrl(kind, query, page, perPage);
+  const payload = (await fetchWithAuth(url, githubToken)) as {
+    total_count?: number;
+    items?: Array<Record<string, unknown>>;
+  };
+  const repos = Array.isArray(payload.items) ? payload.items : [];
+  const totalCount = typeof payload.total_count === 'number' ? payload.total_count : repos.length;
+
+  const grouped = await runPool(repos, 6, async repo => {
+    const htmlUrl = typeof repo.html_url === 'string' ? repo.html_url : '';
+    if (!htmlUrl || blocked.has(htmlUrl.toLowerCase().replace(/\/$/, ''))) return [] as MarketplaceEntry[];
+    const ownerObj = repo.owner as {login?: string} | undefined;
+    const owner = typeof ownerObj?.login === 'string' ? ownerObj.login : '';
+    const repoName = typeof repo.name === 'string' ? repo.name : '';
+    const branch =
+      typeof repo.default_branch === 'string' && repo.default_branch
+        ? repo.default_branch
+        : 'main';
+    const stars = typeof repo.stargazers_count === 'number' ? repo.stargazers_count : 0;
+    const repoDesc = typeof repo.description === 'string' ? repo.description : '';
+    if (!owner || !repoName) return [] as MarketplaceEntry[];
+
+    try {
+      const manifestUrl = spicetifyCore.rawUrl(owner, repoName, branch, 'manifest.json');
+      const manifest = (await fetchWithAuth(manifestUrl, githubToken)) as unknown;
+      const items = Array.isArray(manifest)
+        ? manifest
+        : manifest && typeof manifest === 'object'
+          ? [manifest]
+          : [];
+      const parsed: MarketplaceEntry[] = [];
+      for (const item of items) {
+        const entry = normalizeManifestEntry(
+          item as Record<string, unknown>,
+          owner,
+          repoName,
+          branch,
+          kind,
+          false,
+        );
+        if (entry) {
+          entry.stars = stars;
+          if (!entry.description && repoDesc) entry.description = repoDesc;
+          parsed.push(entry);
+        }
+      }
+      if (parsed.length) return parsed;
+    } catch {
+      // Fallback below for extension repos without a root manifest.json.
+    }
+
+    if (kind === 'extension') {
+      try {
+        const contentsUrl = `https://api.github.com/repos/${owner}/${repoName}/contents`;
+        const files = (await fetchWithAuth(contentsUrl, githubToken)) as Array<
+          Record<string, unknown>
+        >;
+        if (Array.isArray(files)) {
+          const jsFiles = files.filter(
+            f =>
+              f &&
+              f.type === 'file' &&
+              typeof f.name === 'string' &&
+              f.name.toLowerCase().endsWith('.js') &&
+              !/^(babel|webpack|vite|rollup|jest|eslint|prettier)\.config\.js$/i.test(f.name),
+          );
+          return jsFiles.slice(0, 4).map(f => {
+            const fname = String(f.name);
+            return {
+              kind: 'extension' as const,
+              key: `${owner}/${repoName}:${fname}`,
+              name: fname.replace(/\.js$/i, ''),
+              description: repoDesc || `From ${owner}/${repoName}`,
+              author: owner,
+              owner,
+              repo: repoName,
+              branch,
+              stars,
+              official: false,
+              tags: ['community'],
+              url: htmlUrl,
+              preview: null,
+              main: typeof f.path === 'string' ? f.path : fname,
+            };
+          });
+        }
+      } catch {
+        // Ignore inaccessible repos / rate-limited fallback.
+      }
+    }
+    return [] as MarketplaceEntry[];
+  });
+
+  return {
+    entries: grouped.flat(),
+    totalCount,
+    hasMore: page * perPage < Math.min(totalCount, 1000) && repos.length > 0,
+    page,
+  };
+}
+
+export async function searchCommunityCatalog(
+  kind: 'theme' | 'extension',
+  query: string,
+  githubToken: string,
+): Promise<MarketplaceEntry[]> {
+  const res = await searchCommunityCatalogPage(kind, query, githubToken, 1, 30);
+  return res.entries;
+}
+
+export async function fetchExtensionsCatalog(
+  githubToken: string,
+): Promise<MarketplaceEntry[]> {
+  const official = await fetchOfficialExtensions(githubToken);
+  try {
+    const community = await searchCommunityCatalogPage('extension', '', githubToken, 1, 30);
+    const seen = new Set(official.map(e => e.key));
+    return [...official, ...community.entries.filter(e => !seen.has(e.key))];
+  } catch {
+    return official;
   }
 }
 
@@ -340,7 +540,12 @@ export async function installThemeFromUrl(
   cssUrl: string,
   iniUrl: string,
   githubToken: string,
-): Promise<{name: string; css: string; schemes: Record<string, Record<string, string>>; source: string}> {
+): Promise<{
+  name: string;
+  css: string;
+  schemes: Record<string, Record<string, string>>;
+  source: string;
+}> {
   const trimmedCss = rawFromGithubUrl(cssUrl.trim());
   const trimmedIni = rawFromGithubUrl(iniUrl.trim());
   if (!trimmedCss && !trimmedIni) {
@@ -360,67 +565,6 @@ export async function installThemeFromUrl(
   }
   const source = trimmedCss || trimmedIni;
   const derivedName =
-    name.trim() ||
-    source
-      .split('/')
-      .slice(-2, -1)[0] ||
-    'Custom Theme';
+    name.trim() || source.split('/').slice(-2, -1)[0] || 'Custom Theme';
   return {name: derivedName.slice(0, 60), css, schemes, source};
-}
-
-export function buildTopicSearchUrl(kind: 'theme' | 'extension', query: string): string {
-  const topic = kind === 'theme' ? 'spicetify-themes' : 'spicetify-extensions';
-  const clean = String(query || '').trim().replace(/[^\w\s-]/g, '');
-  const q = clean ? `${clean} topic:${topic}` : `topic:${topic}`;
-  return `https://api.github.com/search/repositories?q=${encodeURIComponent(q)}&sort=stars&order=desc&per_page=12`;
-}
-
-export async function searchCommunityCatalog(
-  kind: 'theme' | 'extension',
-  query: string,
-  githubToken: string,
-): Promise<MarketplaceEntry[]> {
-  const blocked = await fetchBlacklist(githubToken);
-  const url = buildTopicSearchUrl(kind, query);
-  const payload = (await fetchWithAuth(url, githubToken)) as {
-    items?: Array<Record<string, unknown>>;
-  };
-  const repos = Array.isArray(payload.items) ? payload.items : [];
-  const results: MarketplaceEntry[] = [];
-
-  for (const repo of repos) {
-    const htmlUrl = typeof repo.html_url === 'string' ? repo.html_url : '';
-    if (!htmlUrl || blocked.has(htmlUrl.toLowerCase().replace(/\/$/, ''))) continue;
-    const ownerObj = repo.owner as {login?: string} | undefined;
-    const owner = typeof ownerObj?.login === 'string' ? ownerObj.login : '';
-    const repoName = typeof repo.name === 'string' ? repo.name : '';
-    const branch = typeof repo.default_branch === 'string' && repo.default_branch ? repo.default_branch : 'main';
-    if (!owner || !repoName) continue;
-    try {
-      const manifestUrl = spicetifyCore.rawUrl(owner, repoName, branch, 'manifest.json');
-      const manifest = (await fetchWithAuth(manifestUrl, githubToken)) as unknown;
-      const items = Array.isArray(manifest)
-        ? manifest
-        : manifest && typeof manifest === 'object'
-          ? [manifest]
-          : [];
-      for (const item of items.slice(0, 5)) {
-        const entry = normalizeManifestEntry(
-          item as Record<string, unknown>,
-          owner,
-          repoName,
-          branch,
-          kind,
-          false,
-        );
-        if (entry) {
-          entry.stars = typeof repo.stargazers_count === 'number' ? repo.stargazers_count : 0;
-          results.push(entry);
-        }
-      }
-    } catch {
-      // Skip repositories without a valid root manifest.json.
-    }
-  }
-  return results;
 }

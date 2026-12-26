@@ -182,7 +182,7 @@
         return;
       }
       if (action === "cmd-viewport-sync") {
-        const isMob = window.__spotshield?.isMobileLayout?.() !== false;
+        const isMob = window.__spotshield?.isMobileLayout?.() === true;
         window.__spotshield?.mobileUI?.sync?.(isMob);
         return;
       }
@@ -231,7 +231,10 @@
         case "prev": S.Player.back(); break;
         default:
           if (action.startsWith("seek:")) {
-            S.Player.seek(parseInt(action.substring(5), 10) || 0);
+            const targetMs = Math.max(0, parseInt(action.substring(5), 10) || 0);
+            S.Player.seek(targetMs);
+            setTimeout(() => pushTrack(true), 120);
+            setTimeout(() => pushTrack(true), 600);
           }
       }
     } catch {}
@@ -261,7 +264,8 @@
   function clockMs(value) {
     return /^\d+(:\d{2})+$/.test(value) ? value.split(":").reduce((v,n) => v*60+Number(n),0)*1000 : 0;
   }
-  function pushTrack() {
+  let lastSentPos = -1;
+  function pushTrack(forcePos = false) {
     const S = window.Spicetify;
     const d = S && S.Player && S.Player.data;
     const it = d && d.item;
@@ -278,10 +282,13 @@
         position: (() => { try { return +S.Player.getProgress() || 0; } catch { return 0; } })(),
       };
       const key = [info.title, info.artist, info.playing, info.art].join("\u0001");
-      if (key !== lastTrackKey) {
+      const posMoved = forcePos || lastSentPos < 0 || Math.abs(info.position - lastSentPos) >= 1500;
+      if (key !== lastTrackKey || posMoved) {
+        const metaChanged = key !== lastTrackKey;
         lastTrackKey = key;
+        lastSentPos = info.position;
         send(info);
-        refreshPlaybackSoon();
+        if (metaChanged) refreshPlaybackSoon();
       }
       return;
     }
@@ -293,7 +300,14 @@
       art:mobile.bar.querySelector("img")?.src || "", playing:mobile.playing,
       duration:clockMs(times[1] || ""), position:clockMs(times[0] || "")};
     const key = JSON.stringify([info.title,info.artist,info.playing,info.duration]);
-    if (key !== lastTrackKey) { lastTrackKey = key; send(info); refreshPlaybackSoon(); }
+    const posMoved = forcePos || lastSentPos < 0 || Math.abs(info.position - lastSentPos) >= 1500;
+    if (key !== lastTrackKey || posMoved) {
+      const metaChanged = key !== lastTrackKey;
+      lastTrackKey = key;
+      lastSentPos = info.position;
+      send(info);
+      if (metaChanged) refreshPlaybackSoon();
+    }
   }
 
   setInterval(() => {
@@ -301,8 +315,8 @@
     if (S && S.Player && !hookedPlayerEvents) {
       hookedPlayerEvents = true;
       try {
-        S.Player.addEventListener("songchange", pushTrack);
-        S.Player.addEventListener("onplaypause", pushTrack);
+        S.Player.addEventListener("songchange", () => pushTrack(true));
+        S.Player.addEventListener("onplaypause", () => pushTrack(true));
       } catch {}
     }
     pushTrack();

@@ -117,15 +117,13 @@ export function ThemesScreen({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return catalog.slice(0, 30);
-    return catalog
-      .filter(
-        item =>
-          item.name.toLowerCase().includes(q) ||
-          item.description.toLowerCase().includes(q) ||
-          item.author.toLowerCase().includes(q),
-      )
-      .slice(0, 30);
+    if (!q) return catalog;
+    return catalog.filter(
+      item =>
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.author.toLowerCase().includes(q),
+    );
   }, [catalog, query]);
 
   const applyPreset = async (preset: InstalledTheme) => {

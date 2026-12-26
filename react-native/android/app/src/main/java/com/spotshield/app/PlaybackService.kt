@@ -137,7 +137,7 @@ class PlaybackService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun render(resuming: Boolean = false) {
+    private fun render(resuming: Boolean = false, notifyNotification: Boolean = true) {
         val session = mediaSession ?: return
         val t = currentTrack ?: Track()
         if (t.artUrl.isNotEmpty() && t.artUrl != cachedArtUrl) {
@@ -162,6 +162,9 @@ class PlaybackService : Service() {
                 )
                 .build()
         )
+        if (!notifyNotification && !resuming) {
+            return
+        }
 
         val titleText = t.title.ifEmpty { getString(R.string.app_name) }
         val artistText = t.artist
@@ -330,20 +333,20 @@ class PlaybackService : Service() {
 
         fun update(context: Context, track: Track) {
             val prev = currentTrack
-            if (prev != null &&
-                prev.title == track.title &&
-                prev.artist == track.artist &&
-                prev.artUrl == track.artUrl &&
-                prev.playing == track.playing &&
-                prev.durationMs == track.durationMs &&
-                instance != null
-            ) {
+            val metaChanged = prev == null ||
+                prev.title != track.title ||
+                prev.artist != track.artist ||
+                prev.artUrl != track.artUrl ||
+                prev.playing != track.playing ||
+                prev.durationMs != track.durationMs
+            val posChanged = prev == null || kotlin.math.abs(prev.positionMs - track.positionMs) >= 1500L
+            if (!metaChanged && !posChanged && instance != null) {
                 return
             }
             currentTrack = track
             val svc = instance
             if (svc != null) {
-                svc.main.post { svc.render() }
+                svc.main.post { svc.render(notifyNotification = metaChanged) }
                 return
             }
             val cfg = SpotShieldStore.get(context).readPlaybackConfig()

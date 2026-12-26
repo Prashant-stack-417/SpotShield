@@ -3,11 +3,12 @@ name: React Native Android APK
 on:
   push:
     branches:
+      - main
       - feat/react-native
   pull_request:
     branches:
-      - feat/react-native
       - main
+      - feat/react-native
     paths:
       - "react-native/**"
       - "core/**"
@@ -16,6 +17,12 @@ on:
       - "scripts/build-bundle.mjs"
       - ".github/workflows/react-native-apk.yml"
   workflow_dispatch:
+    inputs:
+      abis:
+        description: "Optional comma-separated ABI filter (e.g. arm64-v8a for OnePlus 11)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -77,17 +84,57 @@ jobs:
       - name: Security scan
         run: node scripts/security-scan.mjs
 
+      - name: Prepare optional release keystore
+        id: keystore
+        env:
+          KS_B64: ${{ secrets.SPOTSHIELD_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.SPOTSHIELD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SPOTSHIELD_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SPOTSHIELD_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            KS_FILE="$RUNNER_TEMP/spotshield-release.jks"
+            printf '%s' "$KS_B64" | tr -d '\r\n' | base64 -d > "$KS_FILE"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "SPOTSHIELD_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "Configured release signing keystore."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets not set; will stage standalone debug Spotify.apk."
+          fi
+
       - name: Build React Native debug APK and ProGuard release check
         working-directory: react-native/android
+        env:
+          ABIS: ${{ github.event.inputs.abis }}
+          SPOTSHIELD_KEYSTORE_PASSWORD: ${{ secrets.SPOTSHIELD_KEYSTORE_PASSWORD }}
+          SPOTSHIELD_KEY_ALIAS: ${{ secrets.SPOTSHIELD_KEY_ALIAS }}
+          SPOTSHIELD_KEY_PASSWORD: ${{ secrets.SPOTSHIELD_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug assembleRelease
+          GRADLE_ARGS=(--no-daemon)
+          if [ -n "$ABIS" ]; then
+            GRADLE_ARGS+=("-PspotshieldAbis=$ABIS")
+          fi
+          ./gradlew "${GRADLE_ARGS[@]}" assembleDebug assembleRelease
 
       - name: Stage APK artifact
+        env:
+          SIGNED: ${{ steps.keystore.outputs.signed }}
         run: |
           mkdir -p release
-          cp react-native/android/app/build/outputs/apk/debug/app-debug.apk release/Spotify.apk
+          if [ "$SIGNED" = "true" ] && [ -f react-native/android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp react-native/android/app/build/outputs/apk/release/app-release.apk release/Spotify.apk
+            echo "Staged signed release Spotify.apk"
+          else
+            cp react-native/android/app/build/outputs/apk/debug/app-debug.apk release/Spotify.apk
+            echo "Staged standalone debug Spotify.apk"
+          fi
           unzip -l release/Spotify.apk | grep -q 'assets/index.android.bundle'
+
+      - name: Clean temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/spotshield-release.jks"
 
       - name: Upload Spotify.apk
         uses: actions/upload-artifact@v6

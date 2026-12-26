@@ -82,8 +82,8 @@ export function SnippetsScreen({
         ))
       )}
 
-      <SectionTitle title="Marketplace Snippets" subtitle="One-tap visual tweaks." />
-      {catalog.slice(0, 30).map(item => (
+      <SectionTitle title="Marketplace Snippets" subtitle={`${catalog.length} visual tweaks`} />
+      {catalog.map(item => (
         <Card key={item.id}>
           <View style={styles.rowBetween}>
             <View style={styles.flex}>

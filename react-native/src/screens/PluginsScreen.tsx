@@ -4,7 +4,7 @@ import {
   CURATED_EXTENSIONS,
   downloadExtensionCode,
   fetchExtensionsCatalog,
-  searchCommunityCatalog,
+  searchCommunityCatalogPage,
 } from '../services/marketplace';
 import {colors, radius} from '../theme';
 import type {InstalledExtension, MarketplaceEntry, SpotShieldState} from '../types';
@@ -29,14 +29,21 @@ export function PluginsScreen({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [searchingCommunity, setSearchingCommunity] = useState(false);
+  const [communityPage, setCommunityPage] = useState(1);
+  const [totalCommunity, setTotalCommunity] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [candidate, setCandidate] = useState<ConsentCandidate | null>(null);
 
   const loadCatalog = () => {
     setLoading(true);
     fetchExtensionsCatalog(state.options.githubToken)
-      .then(list => setCatalog(list))
-      .catch(() => onToast('Offline: showing curated extensions.', true))
+      .then(list => {
+        setCatalog(list);
+        setCommunityPage(1);
+        setHasMore(true);
+      })
+      .catch(() => onToast('Offline: showing official Spicetify extensions.', true))
       .finally(() => setLoading(false));
   };
 
@@ -45,7 +52,10 @@ export function PluginsScreen({
     setLoading(true);
     fetchExtensionsCatalog(state.options.githubToken)
       .then(list => {
-        if (alive) setCatalog(list);
+        if (alive) {
+          setCatalog(list);
+          setCommunityPage(1);
+        }
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -55,19 +65,33 @@ export function PluginsScreen({
     };
   }, [state.options.githubToken]);
 
-  const searchCommunity = async () => {
+  const loadCommunityPage = async (targetPage: number, replaceSearch = false) => {
     setSearchingCommunity(true);
     try {
-      const found = await searchCommunityCatalog('extension', query, state.options.githubToken);
-      if (!found.length) {
-        onToast('No community extension manifests matched.');
+      const res = await searchCommunityCatalogPage(
+        'extension',
+        query,
+        state.options.githubToken,
+        targetPage,
+        30,
+      );
+      setTotalCommunity(res.totalCount);
+      setCommunityPage(res.page);
+      setHasMore(res.hasMore);
+      if (!res.entries.length) {
+        onToast('No more community extensions matched.');
         return;
       }
       setCatalog(prev => {
         const seen = new Set(prev.map(i => i.key));
-        return [...prev, ...found.filter(i => !seen.has(i.key))];
+        const merged = [...prev, ...res.entries.filter(i => !seen.has(i.key))];
+        return merged.sort((a, b) => Number(b.official) - Number(a.official) || b.stars - a.stars);
       });
-      onToast(`Added ${found.length} community extension(s).`);
+      onToast(
+        replaceSearch
+          ? `Found ${res.entries.length} plugin(s) (${res.totalCount} repos indexed).`
+          : `Loaded ${res.entries.length} more plugin(s).`,
+      );
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Community search failed', true);
     } finally {
@@ -77,14 +101,14 @@ export function PluginsScreen({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return catalog.slice(0, 25);
-    return catalog
-      .filter(
-        item =>
-          item.name.toLowerCase().includes(q) ||
-          item.description.toLowerCase().includes(q),
-      )
-      .slice(0, 25);
+    if (!q) return catalog;
+    return catalog.filter(
+      item =>
+        item.name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.author.toLowerCase().includes(q) ||
+        item.repo.toLowerCase().includes(q),
+    );
   }, [catalog, query]);
 
   const approveCandidate = async (permissions: string[]) => {
@@ -213,11 +237,18 @@ export function PluginsScreen({
         })
       )}
 
-      <SectionTitle title="Marketplace Catalog" subtitle="Review permissions before enabling." />
+      <SectionTitle
+        title="Marketplace Catalog"
+        subtitle={
+          totalCommunity > 0
+            ? `${catalog.length} loaded · ${totalCommunity} Spicetify repos on GitHub`
+            : `${catalog.length} plugins loaded (official + community). Add a GitHub token in Settings for higher API limits.`
+        }
+      />
       <TextInput
         value={query}
         onChangeText={setQuery}
-        placeholder="Search extensions..."
+        placeholder="Search plugins..."
         placeholderTextColor={colors.muted}
         style={styles.search}
         autoCapitalize="none"
@@ -227,7 +258,7 @@ export function PluginsScreen({
           compact
           label="Search GitHub"
           busy={searchingCommunity}
-          onPress={searchCommunity}
+          onPress={() => loadCommunityPage(1, true)}
           style={styles.flex}
         />
         <ActionButton
@@ -241,9 +272,16 @@ export function PluginsScreen({
         <Card key={entry.key}>
           <View style={styles.rowBetween}>
             <View style={styles.flex}>
-              <Text style={styles.title}>{entry.name}</Text>
+              <View style={styles.tagRow}>
+                <Text style={styles.title}>{entry.name}</Text>
+                {entry.official ? <Badge label="Official" tone="info" /> : null}
+                {!entry.official && entry.stars > 0 ? <Badge label={`★ ${entry.stars}`} /> : null}
+              </View>
               <Text numberOfLines={2} style={styles.desc}>
                 {entry.description}
+              </Text>
+              <Text numberOfLines={1} style={styles.metaSub}>
+                {entry.owner}/{entry.repo}
               </Text>
             </View>
             <ActionButton
@@ -256,6 +294,13 @@ export function PluginsScreen({
           </View>
         </Card>
       ))}
+      {hasMore ? (
+        <ActionButton
+          label={searchingCommunity ? 'Loading...' : 'Load More Spicetify Plugins'}
+          busy={searchingCommunity}
+          onPress={() => loadCommunityPage(communityPage + 1, false)}
+        />
+      ) : null}
 
       <AddExtensionModal
         visible={addOpen}
@@ -284,6 +329,8 @@ const styles = StyleSheet.create({
   rowBetween: {flexDirection: 'row', alignItems: 'center', gap: 12},
   flex: {flex: 1, minWidth: 0, gap: 3},
   title: {color: colors.text, fontSize: 14.5, fontWeight: '700'},
+  tagRow: {flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap'},
+  metaSub: {color: colors.muted, fontSize: 11.5},
   desc: {color: colors.subtext, fontSize: 12.5, lineHeight: 17},
   search: {
     minHeight: 46,

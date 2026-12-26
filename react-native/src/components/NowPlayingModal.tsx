@@ -1,4 +1,4 @@
-import React, {useMemo, useRef, useState} from 'react';
+import React, {type ComponentRef, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Image,
   Modal,
@@ -33,36 +33,73 @@ export function NowPlayingModal({
   const isLandscape = width >= 620 && height <= 500;
   const [barWidth, setBarWidth] = useState(1);
   const [scrubMs, setScrubMs] = useState<number | null>(null);
+  const [pendingSeekMs, setPendingSeekMs] = useState<number | null>(null);
+  const seekBarRef = useRef<ComponentRef<typeof View> | null>(null);
+  const seekBarPageX = useRef(0);
+  const seekBarWidth = useRef(1);
+  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const swipeFired = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (pendingTimer.current) clearTimeout(pendingTimer.current);
+    };
+  }, []);
 
   const canShuffle = audit.capabilities.shuffleControl === 'SUPPORTED';
   const canRepeat = audit.capabilities.repeatControl === 'SUPPORTED';
   const canPrev = audit.capabilities.skipPrevious !== 'PREMIUM_RESTRICTED';
   const canNext = audit.capabilities.skipNext !== 'PREMIUM_RESTRICTED';
 
-  const displayPos = scrubMs ?? track.positionMs;
+  const displayPos = scrubMs ?? pendingSeekMs ?? track.positionMs;
   const progress =
     track.durationMs > 0
       ? Math.max(0, Math.min(1, displayPos / track.durationMs))
       : 0;
 
+  const measureSeekBar = () => {
+    seekBarRef.current?.measureInWindow?.((x, _y, w) => {
+      if (Number.isFinite(x)) seekBarPageX.current = x;
+      if (Number.isFinite(w) && w > 0) {
+        seekBarWidth.current = w;
+        setBarWidth(w);
+      }
+    });
+  };
+
+  const computeSeekTarget = (pageX: number, fallbackLocationX: number) => {
+    const w = Math.max(1, seekBarWidth.current || barWidth);
+    const rawX = Number.isFinite(pageX) && seekBarPageX.current > 0
+      ? pageX - seekBarPageX.current
+      : fallbackLocationX;
+    const clamped = Math.max(0, Math.min(w, rawX));
+    return Math.round((clamped / w) * track.durationMs);
+  };
+
   const seekResponder = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => track.durationMs > 0,
+        onStartShouldSetPanResponderCapture: () => track.durationMs > 0,
         onMoveShouldSetPanResponder: () => track.durationMs > 0,
+        onMoveShouldSetPanResponderCapture: () => track.durationMs > 0,
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
         onPanResponderGrant: evt => {
-          const x = Math.max(0, Math.min(barWidth, evt.nativeEvent.locationX));
-          setScrubMs(Math.round((x / Math.max(1, barWidth)) * track.durationMs));
+          measureSeekBar();
+          const target = computeSeekTarget(evt.nativeEvent.pageX, evt.nativeEvent.locationX);
+          setScrubMs(target);
         },
         onPanResponderMove: evt => {
-          const x = Math.max(0, Math.min(barWidth, evt.nativeEvent.locationX));
-          setScrubMs(Math.round((x / Math.max(1, barWidth)) * track.durationMs));
+          const target = computeSeekTarget(evt.nativeEvent.pageX, evt.nativeEvent.locationX);
+          setScrubMs(target);
         },
         onPanResponderRelease: evt => {
-          const x = Math.max(0, Math.min(barWidth, evt.nativeEvent.locationX));
-          const target = Math.round((x / Math.max(1, barWidth)) * track.durationMs);
+          const target = computeSeekTarget(evt.nativeEvent.pageX, evt.nativeEvent.locationX);
           setScrubMs(null);
+          setPendingSeekMs(target);
+          if (pendingTimer.current) clearTimeout(pendingTimer.current);
+          pendingTimer.current = setTimeout(() => setPendingSeekMs(null), 1500);
           onCommand(`seek:${target}`);
         },
         onPanResponderTerminate: () => setScrubMs(null),
@@ -164,15 +201,23 @@ export function NowPlayingModal({
 
             <View style={styles.seekSection}>
               <View
-                onLayout={e => setBarWidth(Math.max(1, e.nativeEvent.layout.width))}
+                ref={seekBarRef}
+                onLayout={e => {
+                  const w = Math.max(1, e.nativeEvent.layout.width);
+                  seekBarWidth.current = w;
+                  setBarWidth(w);
+                  measureSeekBar();
+                }}
                 {...seekResponder.panHandlers}
                 style={styles.seekHit}>
-                <View style={styles.seekTrack}>
+                <View pointerEvents="none" style={styles.seekTrack}>
                   <View
-                    style={[styles.seekFill, {width: `${Math.round(progress * 100)}%`}]}
+                    pointerEvents="none"
+                    style={[styles.seekFill, {width: `${Math.round(progress * 1000) / 10}%`}]}
                   />
                   <View
-                    style={[styles.seekThumb, {left: `${Math.round(progress * 100)}%`}]}
+                    pointerEvents="none"
+                    style={[styles.seekThumb, {left: `${Math.round(progress * 1000) / 10}%`}]}
                   />
                 </View>
               </View>

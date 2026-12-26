@@ -147,11 +147,11 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
     creations: [],
     favorites: [],
     playback: {
-      hideUpgradeBanners: true,
+      hideUpgradeBanners: false,
       backgroundPlayback: true,
       pauseOnNoisyAudio: true,
       resumeOnHeadphones: false,
-      mobileResponsiveLayout: true,
+      mobileResponsiveLayout: false,
       userAgentMode: "mobile_view",
     },
     safety: {
@@ -160,10 +160,10 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
       disabledCrashedExtensions: [],
     },
     options: {
-      recolorSpotify: true,
+      recolorSpotify: false,
       classCompat: true,
       shim: true,
-      topbarButton: true,
+      topbarButton: false,
       githubToken: "",
       updateServer: "",
     },
@@ -326,7 +326,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
       recolor: active && !!state.options.recolorSpotify && hasCustomColors(state),
       classCompat: active && !!state.options.classCompat,
       shim: state.options.shim !== false,
-      topbarButton: state.options.topbarButton !== false,
+      topbarButton: !!state.options.topbarButton,
       playback: Object.assign({}, state.playback),
       colorsCSS: active ? paletteToCSS(palette) : "",
       themeCSS: active && state.theme ? state.theme.css || "" : "",
@@ -3647,9 +3647,13 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
 
   function injectLibraryLikedPin() {
     if (!isPlayerHost() || !document.body) return;
+    const existing = document.getElementById("spotshield-liked-pin");
+    if (!currentMobileView) {
+      if (existing) existing.remove();
+      return;
+    }
     const path = (location.pathname || "").toLowerCase();
     const inCollection = path.startsWith("/collection");
-    const existing = document.getElementById("spotshield-liked-pin");
     if (!inCollection) {
       if (existing) existing.remove();
       return;
@@ -3710,7 +3714,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
     const safeMode = !!payload.safeMode;
     const on = payload.enabled !== false && !safeMode;
     const pb = payload.playback || {};
-    const mobileView = pb.mobileResponsiveLayout !== false && pb.userAgentMode !== "desktop";
+    const mobileView = pb.mobileResponsiveLayout === true && pb.userAgentMode !== "desktop";
     currentMobileView = mobileView;
     document.documentElement.classList.toggle("spectra", on);
     document.documentElement.classList.toggle("spotshield", on);
@@ -3718,10 +3722,10 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
 
     ensureViewportMeta();
     setSheet("ui", UI_CSS);
-    setSheet("responsive", pb.mobileResponsiveLayout !== false ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
-    setSheet("ads", (!safeMode && pb.hideUpgradeBanners !== false) ? AD_HIDE_CSS : "");
+    setSheet("responsive", mobileView ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
+    setSheet("ads", (!safeMode && pb.hideUpgradeBanners === true) ? AD_HIDE_CSS : "");
     mobileUI?.sync(mobileView);
-    installPlaybackSwipe(mobileView || (typeof window !== "undefined" && window.innerWidth <= 960));
+    installPlaybackSwipe(mobileView);
     if (!mobileWatcherRegistered) {
       mobileWatcherRegistered = true;
       watchDOM(() => {
@@ -3756,7 +3760,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
         try { compat.installSpicetify(VERSION); } catch (e) { console.warn("[SpotShield] compat setup failed", e); }
       }
       Compat.onReady(() => {
-        try { ensureTopbarButton(payload.topbarButton !== false, safeMode); } catch { }
+        try { ensureTopbarButton(payload.topbarButton === true, safeMode); } catch { }
         try { injectLibraryLikedPin(); } catch { }
         if (safeMode) {
           compat.showNotification("SpotShield Safe Mode is active (extensions & themes disabled).", false, 5000);
@@ -3765,7 +3769,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
         }
       });
     } else {
-      Compat.onReady(() => { ensureTopbarButton(payload.topbarButton !== false, safeMode); injectLibraryLikedPin(); });
+      Compat.onReady(() => { ensureTopbarButton(payload.topbarButton === true, safeMode); injectLibraryLikedPin(); });
       Compat.onReady(() => {
         const existing = document.getElementById("spectra-reload-toast");
         if (key === lastScriptsKey) { if (existing) existing.remove(); return; }
@@ -3773,7 +3777,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
         compat.showNotification("Extension or Safe Mode changes take effect after reloading Spotify.", false, 0, { label: "Reload", onClick: () => location.reload(), id: "spectra-reload-toast" });
       });
     }
-    if (compat.topbarButtons.length || compat.playbarButtons.length || payload.topbarButton !== false) {
+    if (compat.topbarButtons.length || compat.playbarButtons.length || payload.topbarButton === true) {
       watchDOM(compat.mountButtons);
     }
   }
@@ -4005,7 +4009,7 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
         return;
       }
       if (action === "cmd-viewport-sync") {
-        const isMob = window.__spotshield?.isMobileLayout?.() !== false;
+        const isMob = window.__spotshield?.isMobileLayout?.() === true;
         window.__spotshield?.mobileUI?.sync?.(isMob);
         return;
       }
@@ -4054,7 +4058,10 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
         case "prev": S.Player.back(); break;
         default:
           if (action.startsWith("seek:")) {
-            S.Player.seek(parseInt(action.substring(5), 10) || 0);
+            const targetMs = Math.max(0, parseInt(action.substring(5), 10) || 0);
+            S.Player.seek(targetMs);
+            setTimeout(() => pushTrack(true), 120);
+            setTimeout(() => pushTrack(true), 600);
           }
       }
     } catch {}
@@ -4084,7 +4091,8 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
   function clockMs(value) {
     return /^\d+(:\d{2})+$/.test(value) ? value.split(":").reduce((v,n) => v*60+Number(n),0)*1000 : 0;
   }
-  function pushTrack() {
+  let lastSentPos = -1;
+  function pushTrack(forcePos = false) {
     const S = window.Spicetify;
     const d = S && S.Player && S.Player.data;
     const it = d && d.item;
@@ -4101,10 +4109,13 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
         position: (() => { try { return +S.Player.getProgress() || 0; } catch { return 0; } })(),
       };
       const key = [info.title, info.artist, info.playing, info.art].join("\u0001");
-      if (key !== lastTrackKey) {
+      const posMoved = forcePos || lastSentPos < 0 || Math.abs(info.position - lastSentPos) >= 1500;
+      if (key !== lastTrackKey || posMoved) {
+        const metaChanged = key !== lastTrackKey;
         lastTrackKey = key;
+        lastSentPos = info.position;
         send(info);
-        refreshPlaybackSoon();
+        if (metaChanged) refreshPlaybackSoon();
       }
       return;
     }
@@ -4116,7 +4127,14 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
       art:mobile.bar.querySelector("img")?.src || "", playing:mobile.playing,
       duration:clockMs(times[1] || ""), position:clockMs(times[0] || "")};
     const key = JSON.stringify([info.title,info.artist,info.playing,info.duration]);
-    if (key !== lastTrackKey) { lastTrackKey = key; send(info); refreshPlaybackSoon(); }
+    const posMoved = forcePos || lastSentPos < 0 || Math.abs(info.position - lastSentPos) >= 1500;
+    if (key !== lastTrackKey || posMoved) {
+      const metaChanged = key !== lastTrackKey;
+      lastTrackKey = key;
+      lastSentPos = info.position;
+      send(info);
+      if (metaChanged) refreshPlaybackSoon();
+    }
   }
 
   setInterval(() => {
@@ -4124,8 +4142,8 @@ globalThis.__spotshieldMobileCss = "/*\n * SpotShield Web — Mobile-Responsive 
     if (S && S.Player && !hookedPlayerEvents) {
       hookedPlayerEvents = true;
       try {
-        S.Player.addEventListener("songchange", pushTrack);
-        S.Player.addEventListener("onplaypause", pushTrack);
+        S.Player.addEventListener("songchange", () => pushTrack(true));
+        S.Player.addEventListener("onplaypause", () => pushTrack(true));
       } catch {}
     }
     pushTrack();

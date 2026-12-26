@@ -623,9 +623,13 @@
 
   function injectLibraryLikedPin() {
     if (!isPlayerHost() || !document.body) return;
+    const existing = document.getElementById("spotshield-liked-pin");
+    if (!currentMobileView) {
+      if (existing) existing.remove();
+      return;
+    }
     const path = (location.pathname || "").toLowerCase();
     const inCollection = path.startsWith("/collection");
-    const existing = document.getElementById("spotshield-liked-pin");
     if (!inCollection) {
       if (existing) existing.remove();
       return;
@@ -686,7 +690,7 @@
     const safeMode = !!payload.safeMode;
     const on = payload.enabled !== false && !safeMode;
     const pb = payload.playback || {};
-    const mobileView = pb.mobileResponsiveLayout !== false && pb.userAgentMode !== "desktop";
+    const mobileView = pb.mobileResponsiveLayout === true && pb.userAgentMode !== "desktop";
     currentMobileView = mobileView;
     document.documentElement.classList.toggle("spectra", on);
     document.documentElement.classList.toggle("spotshield", on);
@@ -694,10 +698,10 @@
 
     ensureViewportMeta();
     setSheet("ui", UI_CSS);
-    setSheet("responsive", pb.mobileResponsiveLayout !== false ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
-    setSheet("ads", (!safeMode && pb.hideUpgradeBanners !== false) ? AD_HIDE_CSS : "");
+    setSheet("responsive", mobileView ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
+    setSheet("ads", (!safeMode && pb.hideUpgradeBanners === true) ? AD_HIDE_CSS : "");
     mobileUI?.sync(mobileView);
-    installPlaybackSwipe(mobileView || (typeof window !== "undefined" && window.innerWidth <= 960));
+    installPlaybackSwipe(mobileView);
     if (!mobileWatcherRegistered) {
       mobileWatcherRegistered = true;
       watchDOM(() => {
@@ -732,7 +736,7 @@
         try { compat.installSpicetify(VERSION); } catch (e) { console.warn("[SpotShield] compat setup failed", e); }
       }
       Compat.onReady(() => {
-        try { ensureTopbarButton(payload.topbarButton !== false, safeMode); } catch { }
+        try { ensureTopbarButton(payload.topbarButton === true, safeMode); } catch { }
         try { injectLibraryLikedPin(); } catch { }
         if (safeMode) {
           compat.showNotification("SpotShield Safe Mode is active (extensions & themes disabled).", false, 5000);
@@ -741,7 +745,7 @@
         }
       });
     } else {
-      Compat.onReady(() => { ensureTopbarButton(payload.topbarButton !== false, safeMode); injectLibraryLikedPin(); });
+      Compat.onReady(() => { ensureTopbarButton(payload.topbarButton === true, safeMode); injectLibraryLikedPin(); });
       Compat.onReady(() => {
         const existing = document.getElementById("spectra-reload-toast");
         if (key === lastScriptsKey) { if (existing) existing.remove(); return; }
@@ -749,7 +753,7 @@
         compat.showNotification("Extension or Safe Mode changes take effect after reloading Spotify.", false, 0, { label: "Reload", onClick: () => location.reload(), id: "spectra-reload-toast" });
       });
     }
-    if (compat.topbarButtons.length || compat.playbarButtons.length || payload.topbarButton !== false) {
+    if (compat.topbarButtons.length || compat.playbarButtons.length || payload.topbarButton === true) {
       watchDOM(compat.mountButtons);
     }
   }
