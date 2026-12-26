@@ -50,6 +50,9 @@ react {
     //   The list of flags to pass to the Hermes compiler. By default is "-O", "-output-source-map"
     // hermesFlags = ["-O", "-output-source-map"]
 
+    // Embed Hermes JS bundle (index.android.bundle) into debug APKs so standalone Spotify.apk runs without Metro.
+    debuggableVariants = []
+
     /* Autolinking */
     autolinkLibrariesWithApp()
 }

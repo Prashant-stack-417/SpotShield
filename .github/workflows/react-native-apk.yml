@@ -87,6 +87,7 @@ jobs:
         run: |
           mkdir -p release
           cp react-native/android/app/build/outputs/apk/debug/app-debug.apk release/Spotify.apk
+          unzip -l release/Spotify.apk | grep -q 'assets/index.android.bundle'
 
       - name: Upload Spotify.apk
         uses: actions/upload-artifact@v6
