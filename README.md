@@ -9,9 +9,10 @@
 ## Key Capabilities
 
 - **Official Spotify Web Player & Persistent Login**: Streams directly over HTTPS with `spotify.com`-scoped Widevine DRM, OAuth popup handling (`accounts.spotify.com`), and persistent `CookieManager` storage.
-- **Mobile-Responsive Desktop Web UI & Dashboard**:
-  - **Player (`MOBILE_VIEW`)**: Adapts Spotify Desktop Web to portrait and landscape phones without shrinking the desktop canvas—bottom navigation bar, dedicated **Library** tab (with Liked Songs hub), single-column tracklists with `>= 48dp` menu actions, mini-player clearance, queue bottom sheet, and **Now Playing** overlay with horizontal swipe track skip and Android Back dismissal.
-  - **Dashboard (`appassets.androidplatform.net`)**: Mobile-friendly local WebView UI (`Themes`, `Colors`, `Plugins`, `Snippets`, `CSS`, `Library`, `Settings`).
+- **Pure Spotify Mobile App UI & Optional Adapters**:
+  - **Default (`native_mobile_ua`)**: Loads Spotify's untouched official mobile web UI with `mobileResponsiveLayout: false`, `hideUpgradeBanners: false`, `recolorSpotify: false`, and `topbarButton: false`.
+  - **Optional modes in Settings**: Switch anytime to **Desktop Full** (`desktop`) for full desktop streaming and Spicetify hooks, or **Mobile Adapter** (`mobile_view`) for the phone-adapted desktop layout (Library tab, track action sheet, queue bottom sheet, and Now Playing sheet).
+  - **Dashboard (`appassets.androidplatform.net`) / RN Screens**: `Themes`, `Colors`, `Plugins`, `Snippets`, `CSS`, `Library`, and `Settings`.
 - **Isolated Spicetify Compatibility Engine**:
   - Provides web-compatible `Spicetify` APIs (`Player`, `Platform`, `React`, `ReactDOM`, `Menu`, `ContextMenu`, `PopupModal`, `LocalStorage`, `showNotification`, `CosmosAsync`, `Topbar`, `Playbar`, `Keyboard`, `Mousetrap`, `URI`).
   - Runs third-party JavaScript extensions out-of-page inside [`ExtensionSandboxHost`](app/src/main/java/com/spotshield/app/ExtensionSandboxHost.kt) over `WebMessageChannel` RPC—requiring explicit user consent, static risk scanning, Safe Mode bypass, and strict isolation blocking cookies, auth tokens, `AuthorizationAPI`, `Session`, `/v1/me`, and native Android bridges.
@@ -35,7 +36,7 @@
 | `extension/` | `Spicetify` compat layer, out-of-page sandbox runtime, mobile Web UI adapter, themes, and local Dashboard SPA |
 | `scripts/` | Zero-dependency JS bundler & adaptive icon generator (`build-bundle.mjs`) and static security scanner (`security-scan.mjs`) |
 | `tests/` | Node.js unit/compatibility test suite (`tests/js/*.test.mjs`) |
-| `.github/workflows/` | GitHub Actions CI & APK builds (`ci.yml`, `build.yml`) using Gradle `9.9.4`, AGP `9.5.3`, Kotlin `2.2.10`, Build Tools `36.0.0` |
+| `.github/workflows/` | GitHub Actions CI & APK builds (`ci.yml`, `build.yml` for Kotlin `app/`; `react-native-apk.yml` for RN `Spotify.apk` with `arm64-v8a,armeabi-v7a`, Gradle cache, and optional release signing) |
 
 ---
 
@@ -69,19 +70,22 @@ node --test tests/js/core-and-package.test.mjs tests/js/playback-and-compat.test
 node scripts/security-scan.mjs
 ```
 
-### React Native Port (`feat/react-native`)
+### React Native App (`react-native/`)
 
-A side-by-side bare React Native (`0.89.1`, TypeScript) Android APK lives under `react-native/`, reusing `:core`, `:modules`, `PlayerHost` (`WebMessagePort` bridge), `ExtensionSandboxHost` (cookie-less isolated WebView), and `PlaybackService` (`mediaPlayback` FGS). The existing Kotlin app under `app/` remains untouched for rollback safety.
+The bare React Native (`0.89.1`, TypeScript) Android APK (`v1.0.0`) lives under `react-native/` on `main`, reusing `:core`, `:modules`, `PlayerHost` (`WebMessagePort` bridge), `ExtensionSandboxHost` (cookie-less isolated WebView), and `PlaybackService` (`mediaPlayback` FGS). The Kotlin shell under `app/` remains alongside it.
 
 - Player mode uses a single clean header entry (`Settings` + `Reload`) with no overlapping floating pill over Spotify's Now Playing controls.
-- Dashboard/Settings UI (`Themes`, `Colors`, `Plugins`, `Snippets`, `CSS`, `Library`, `Settings`), `MiniPlayer`, `NowPlayingModal`, `QueueSheetModal`, `ExtensionConsentModal`, `ColorIniModal`, `AddExtensionModal`, and `ItemCreatorModal` are built in React Native TypeScript.
-- Local RN checks: `node scripts/build-bundle.mjs`, `npm --prefix react-native test -- --watchAll=false`, and `npx --prefix react-native tsc --noEmit`.
-- Android APK builds run in GitHub Actions via [.github/workflows/react-native-apk.yml](.github/workflows/react-native-apk.yml) (outputs `Spotify.apk`).
+- Full Spicetify Marketplace loads all official `spicetify/cli/contents/Extensions` scripts plus paginated community `topic:spicetify-extensions` repositories (themes and snippets uncapped).
+- Dashboard/Settings UI (`Themes`, `Colors`, `Plugins`, `Snippets`, `CSS`, `Library`, `Settings`), `MiniPlayer`, `NowPlayingModal` (with accurate `measureInWindow` seek scrubbing and optimistic position sync), `QueueSheetModal`, `ExtensionConsentModal`, `ColorIniModal`, `AddExtensionModal`, and `ItemCreatorModal` are built in React Native TypeScript.
+- Local RN checks: `node scripts/build-bundle.mjs`, `npm --prefix react-native test`, and `react-native/node_modules/.bin/tsc -p react-native/tsconfig.json --noEmit`.
+- Android APK builds run in GitHub Actions via [.github/workflows/react-native-apk.yml](.github/workflows/react-native-apk.yml):
+  - Download **`Spotify.apk`** (`React Native Android APK` workflow) for the React Native app.
+  - **`Spotify-APK`** (`Build SpotShield APK` workflow) is the legacy Kotlin `app/` shell.
 
 ### Installing Updates on Android
 
-- On OnePlus/Android, the app displays as **Spotify** (package `com.spotshield.app`).
-- Installing an APK signed with a different key (such as comparing two ephemeral GitHub Actions debug builds or local vs CI builds) triggers Android's `"package conflicts with an existing package"` error. Uninstall the existing `com.spotshield.app` build first (leave Play Store `com.spotify.music` untouched), or sign consistently via release keystore secrets configured in [app/build.gradle.kts](app/build.gradle.kts).
+- On Android, the app displays as **Spotify** (package `com.spotshield.app`, `v1.0.0`).
+- Installing an APK signed with a different key (such as comparing two ephemeral GitHub Actions debug builds or local vs CI builds) triggers Android's `"package conflicts with an existing package"` error. Uninstall the existing `com.spotshield.app` build first (leave Play Store `com.spotify.music` untouched), or sign consistently via `SPOTSHIELD_KEYSTORE_*` GitHub Secrets (supported by both [app/build.gradle.kts](app/build.gradle.kts) and [react-native/android/app/build.gradle](react-native/android/app/build.gradle)).
 
 ---
 

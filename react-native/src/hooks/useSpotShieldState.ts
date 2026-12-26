@@ -22,7 +22,7 @@ export function useSpotShieldState(onOpenDashboard: () => void) {
   const [track, setTrack] = useState<TrackState>(EMPTY_TRACK);
   const [audit, setAudit] = useState<PlaybackAudit>(EMPTY_AUDIT);
   const [appInfo, setAppInfo] = useState<AppInfo>({
-    version: '3.1.0',
+    version: '1.0.0',
     androidApi: 36,
     deviceModel: 'Android',
     batteryUnrestricted: false,

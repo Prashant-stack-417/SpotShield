@@ -105,8 +105,8 @@ android {
         applicationId "com.spotshield.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "3.1.0"
+        versionCode 1
+        versionName "1.0.0"
         manifestPlaceholders = [usesCleartextTraffic: "false"]
         def requestedAbis = (project.findProperty("spotshieldAbis") ?: "").toString().trim()
         if (!requestedAbis.isEmpty()) {
