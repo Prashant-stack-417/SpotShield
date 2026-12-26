@@ -8,6 +8,12 @@ describe('spicetifyCore wrapper', () => {
     expect(names).toContain('Nord Frost');
   });
 
+  test('defaults React Native fresh installs to native_mobile_shell', () => {
+    const fresh = spicetifyCore.normalizeState(null);
+    expect(fresh.playback.userAgentMode).toBe('native_mobile_shell');
+    expect(fresh.playback.mobileResponsiveLayout).toBe(false);
+  });
+
   test('parses Spicetify color.ini sections', () => {
     const parsed = spicetifyCore.parseColorIni(
       '[OLED]\nmain = #000000\nbutton = 1ed760\ninvalid = zzz\n',

@@ -36,5 +36,9 @@ interface PackageModule {
 const Core = require('../shared/core-colors.js') as CoreModule;
 const Pkg = require('../shared/package.js') as PackageModule;
 
+// React Native defaults fresh installs to the native mobile shell over the hidden desktop stream.
+// Legacy Kotlin app/ shares core-colors.js and keeps its own native_mobile_ua default.
+Core.DEFAULT_STATE.playback.userAgentMode = 'native_mobile_shell';
+
 export const spicetifyCore = Core;
 export const spicetifyPackage = Pkg;
