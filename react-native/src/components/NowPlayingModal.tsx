@@ -43,12 +43,13 @@ export function NowPlayingModal({
   const insets = useContext(SafeAreaInsetsContext) ?? {top: 0, bottom: 0, left: 0, right: 0};
   const {height, width} = useWindowDimensions();
   const isLandscape = width >= 620 && height <= 500;
-  const [barWidth, setBarWidth] = useState(1);
   const [scrubMs, setScrubMs] = useState<number | null>(null);
   const [pendingSeekMs, setPendingSeekMs] = useState<number | null>(null);
   const seekBarRef = useRef<ComponentRef<typeof View> | null>(null);
   const seekBarPageX = useRef(0);
   const seekBarWidth = useRef(1);
+  const durationRef = useRef(track.durationMs);
+  durationRef.current = track.durationMs;
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const swipeFired = useRef(false);
 
@@ -74,51 +75,48 @@ export function NowPlayingModal({
       if (Number.isFinite(x)) seekBarPageX.current = x;
       if (Number.isFinite(w) && w > 0) {
         seekBarWidth.current = w;
-        setBarWidth(w);
       }
     });
   };
 
-  const computeSeekTarget = (pageX: number, fallbackLocationX: number) => {
-    const w = Math.max(1, seekBarWidth.current || barWidth);
-    const rawX =
-      Number.isFinite(pageX) && seekBarPageX.current > 0
-        ? pageX - seekBarPageX.current
-        : fallbackLocationX;
-    const clamped = Math.max(0, Math.min(w, rawX));
-    return Math.round((clamped / w) * track.durationMs);
-  };
-
-  const seekResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => track.durationMs > 0,
-        onStartShouldSetPanResponderCapture: () => track.durationMs > 0,
-        onMoveShouldSetPanResponder: () => track.durationMs > 0,
-        onMoveShouldSetPanResponderCapture: () => track.durationMs > 0,
-        onPanResponderTerminationRequest: () => false,
-        onShouldBlockNativeResponder: () => true,
-        onPanResponderGrant: evt => {
-          measureSeekBar();
-          const target = computeSeekTarget(evt.nativeEvent.pageX, evt.nativeEvent.locationX);
-          setScrubMs(target);
-        },
-        onPanResponderMove: evt => {
-          const target = computeSeekTarget(evt.nativeEvent.pageX, evt.nativeEvent.locationX);
-          setScrubMs(target);
-        },
-        onPanResponderRelease: evt => {
-          const target = computeSeekTarget(evt.nativeEvent.pageX, evt.nativeEvent.locationX);
-          setScrubMs(null);
-          setPendingSeekMs(target);
-          if (pendingTimer.current) clearTimeout(pendingTimer.current);
-          pendingTimer.current = setTimeout(() => setPendingSeekMs(null), 1500);
-          onCommand(`seek:${target}`);
-        },
-        onPanResponderTerminate: () => setScrubMs(null),
-      }),
-    [barWidth, onCommand, track.durationMs],
-  );
+  const seekResponder = useMemo(() => {
+    const resolveTarget = (pageX: number, fallbackLocationX: number) => {
+      const dur = durationRef.current;
+      const w = Math.max(1, seekBarWidth.current);
+      const rawX =
+        Number.isFinite(pageX) && seekBarPageX.current > 0
+          ? pageX - seekBarPageX.current
+          : fallbackLocationX;
+      const clamped = Math.max(0, Math.min(w, rawX));
+      return Math.round((clamped / w) * dur);
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => durationRef.current > 0,
+      onStartShouldSetPanResponderCapture: () => durationRef.current > 0,
+      onMoveShouldSetPanResponder: () => durationRef.current > 0,
+      onMoveShouldSetPanResponderCapture: () => durationRef.current > 0,
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: evt => {
+        measureSeekBar();
+        const target = resolveTarget(evt.nativeEvent.pageX, evt.nativeEvent.locationX);
+        setScrubMs(target);
+      },
+      onPanResponderMove: evt => {
+        const target = resolveTarget(evt.nativeEvent.pageX, evt.nativeEvent.locationX);
+        setScrubMs(target);
+      },
+      onPanResponderRelease: evt => {
+        const target = resolveTarget(evt.nativeEvent.pageX, evt.nativeEvent.locationX);
+        setScrubMs(null);
+        setPendingSeekMs(target);
+        if (pendingTimer.current) clearTimeout(pendingTimer.current);
+        pendingTimer.current = setTimeout(() => setPendingSeekMs(null), 1500);
+        onCommand(`seek:${target}`);
+      },
+      onPanResponderTerminate: () => setScrubMs(null),
+    });
+  }, [onCommand]);
 
   const artworkSwipe = useMemo(
     () =>
@@ -214,7 +212,6 @@ export function NowPlayingModal({
                   onLayout={e => {
                     const w = Math.max(1, e.nativeEvent.layout.width);
                     seekBarWidth.current = w;
-                    setBarWidth(w);
                     measureSeekBar();
                   }}
                   {...seekResponder.panHandlers}

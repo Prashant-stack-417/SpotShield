@@ -46,10 +46,15 @@ export function SettingsScreen({
 
   const exportBackup = async () => {
     const clean = spicetifyCore.normalizeState(state);
-    const json = JSON.stringify({version: 3, state: clean}, null, 2);
+    // Strip GitHub token so plaintext credentials never land in Downloads or share sheets.
+    const sanitized = {
+      ...clean,
+      options: {...clean.options, githubToken: ''},
+    };
+    const json = JSON.stringify({version: 3, state: sanitized}, null, 2);
     const ok = await SpotShieldBridge.saveBackupFile('spotshield-backup.json', json);
     if (ok) {
-      onToast('Saved spotshield-backup.json to Downloads.');
+      onToast('Saved spotshield-backup.json to Downloads (GitHub token omitted).');
     } else {
       await Share.share({message: json, title: 'SpotShield Backup JSON'});
     }

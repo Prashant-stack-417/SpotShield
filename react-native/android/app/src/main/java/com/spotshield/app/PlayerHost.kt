@@ -295,7 +295,7 @@ class PlayerHost private constructor(activity: Activity) {
                 }
                 Log.w(TAG, "Spotify WebView renderer exited (didCrash=$crashed)")
                 lastExtensionError = "Spotify WebView renderer exited (didCrash=$crashed). Restart app to recover."
-                playerPort?.close()
+                try { playerPort?.close() } catch (_: Exception) {}
                 playerPort = null
                 handshakeInProgress = false
                 handshakeConfirmed = false

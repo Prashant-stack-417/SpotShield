@@ -20,6 +20,7 @@ import com.spotshield.core.security.BridgeSecurityPolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
+import java.security.MessageDigest
 
 /**
  * Origin-isolated, cookie-less WebView container executing third-party consented
@@ -196,9 +197,9 @@ class ExtensionSandboxHost(
                             val p = pArr.optString(j, "")
                             if (p.isNotBlank()) perms.add(p)
                         }
-                    } else {
-                        perms.addAll(listOf("interface", "playback", "library", "storage"))
                     }
+                    // Fail closed when permissions are omitted so backups/legacy entries never gain extra access.
+                    val sortedPerms = perms.sorted()
                     permissionMap[id] = perms
                     scripts.put(
                         JSONObject()
@@ -206,9 +207,14 @@ class ExtensionSandboxHost(
                             .put("name", ext.optString("name", "Extension"))
                             .put("version", ext.optString("version", "1.0.0"))
                             .put("code", code)
-                            .put("permissions", JSONArray(perms.toList()))
+                            .put("permissions", JSONArray(sortedPerms))
                     )
-                    key.append(id).append(':').append(code.length).append('|')
+                    key.append(id)
+                        .append(':')
+                        .append(sha256Short(code))
+                        .append(':')
+                        .append(sortedPerms.joinToString(","))
+                        .append('|')
                 }
             }
 
@@ -255,6 +261,13 @@ class ExtensionSandboxHost(
         main.post {
             if (!sandboxReady) return@post
             postToSandbox(JSONObject().put("type", "uiClick").put("handlerId", handlerId))
+        }
+    }
+
+    private fun sha256Short(text: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        return buildString(16) {
+            for (i in 0 until 8) append("%02x".format(digest[i]))
         }
     }
 
