@@ -12,7 +12,7 @@ import {
 import {SpotShieldBridge} from '../native/SpotShieldBridge';
 import type {CatalogItem} from '../types';
 import {CatalogRow} from '../components/CatalogRow';
-import {HeartIcon, MusicNoteIcon} from '../components/Icons';
+import {LikedCover, MusicNoteIcon} from '../components/Icons';
 import {ActionButton} from '../components/Primitives';
 
 const FILTERS: Array<{id: 'all' | 'music' | 'playlists'; label: string}> = [
@@ -36,12 +36,7 @@ function dedupeByUri(raw: CatalogItem[]): CatalogItem[] {
 
 function TileArt({item, idx}: {item: CatalogItem; idx: number}) {
   if (item.kind === 'liked') {
-    return (
-      <View style={[styles.tileArt, styles.likedTile]}>
-        <View style={styles.likedGlow} />
-        <HeartIcon color="#ffffff" size={20} />
-      </View>
-    );
+    return <LikedCover size={56} borderRadius={0} heartSize={20} />;
   }
   if (item.art) {
     return <Image source={{uri: item.art}} style={styles.tileArt} />;
@@ -72,10 +67,7 @@ function ShelfCard({
   return (
     <TouchableOpacity activeOpacity={0.8} onPress={onPress} style={[styles.shelfCard, {width: size}]}>
       {item.kind === 'liked' ? (
-        <View style={[styles.shelfArt, styles.likedTile, {width: size, height: size}]}>
-          <View style={styles.likedGlowLg} />
-          <HeartIcon color="#ffffff" size={50} />
-        </View>
+        <LikedCover size={size} borderRadius={6} heartSize={Math.round(size * 0.34)} />
       ) : item.art ? (
         <Image source={{uri: item.art}} style={[styles.shelfArt, {width: size, height: size}]} />
       ) : (
@@ -362,32 +354,6 @@ const styles = StyleSheet.create({
   },
   tileArt: {width: 56, height: 56, backgroundColor: '#1a1a1a'},
   centerBox: {alignItems: 'center', justifyContent: 'center'},
-  likedTile: {
-    backgroundColor: '#450af5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  likedGlow: {
-    position: 'absolute',
-    right: -14,
-    bottom: -14,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#8e8ee5',
-    opacity: 0.72,
-  },
-  likedGlowLg: {
-    position: 'absolute',
-    right: -32,
-    bottom: -32,
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    backgroundColor: '#8e8ee5',
-    opacity: 0.65,
-  },
   tileTitle: {
     flex: 1,
     color: '#ffffff',

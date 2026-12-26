@@ -392,7 +392,7 @@
       return {
         uri: "spotify:collection:tracks",
         title: "Liked Songs",
-        subtitle: `${page.total || page.items.length} saved songs`,
+        subtitle: "",
         art: "",
         total: page.total || page.items.length,
         items: (page.items || []).map((t) => ({
@@ -419,9 +419,21 @@
           if (plat.PlaylistAPI?.getMetadata) {
             try { meta = await plat.PlaylistAPI.getMetadata(uri); } catch {}
           }
-          const res = await plat.PlaylistAPI.getContents(uri);
-          const rows = Array.isArray(res?.items) ? res.items : [];
-          const cleanTracks = rows.slice(0, 80).map((t) => ({
+          let res = null;
+          let pagedServerSide = false;
+          try {
+            res = await plat.PlaylistAPI.getContents(uri, { offset, limit });
+            pagedServerSide = true;
+          } catch {
+            res = await plat.PlaylistAPI.getContents(uri);
+          }
+          const allRows = Array.isArray(res?.items) ? res.items : [];
+          const rows = pagedServerSide && Number(res?.offset) === offset
+            ? allRows.slice(0, limit)
+            : allRows.length > limit
+              ? allRows.slice(offset, offset + limit)
+              : allRows;
+          const cleanTracks = rows.map((t) => ({
             uri: t?.uri || "",
             id: (t?.uri || "").split(":")[2] || "",
             kind: "track",
@@ -438,11 +450,11 @@
             normalizeArtUrl(args.art || "") ||
             scrapeDomArtMap().get(uri) ||
             "";
-          const total = typeof res?.totalLength === "number" ? res.totalLength : (typeof meta?.totalLength === "number" ? meta.totalLength : cleanTracks.length);
+          const total = typeof res?.totalLength === "number" ? res.totalLength : (typeof meta?.totalLength === "number" ? meta.totalLength : allRows.length);
           return {
             uri,
             title: meta?.name || res?.name || args.title || "Playlist",
-            subtitle: meta?.description || `${total} songs`,
+            subtitle: meta?.description || "",
             art: resolvedArt,
             total,
             items: cleanTracks,

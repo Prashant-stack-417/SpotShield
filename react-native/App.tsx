@@ -354,6 +354,11 @@ function SpotShieldShell() {
                   item={selectedPlaylist}
                   onBack={() => setSelectedPlaylist(null)}
                   onPlayTrack={handlePlayPlaylistTrack}
+                  canShuffle={audit.capabilities.shuffleControl === 'SUPPORTED'}
+                  shuffleEnabled={audit.shuffleEnabled}
+                  onToggleShuffle={() =>
+                    sendPlayerCmd(audit.shuffleEnabled ? 'cmd-shuffle-off' : 'cmd-shuffle-on')
+                  }
                 />
               ) : shellTab === 'search' ? (
                 <SearchScreen onSelectItem={handleCatalogSelect} />

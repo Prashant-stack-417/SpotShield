@@ -2,7 +2,7 @@ import React from 'react';
 import {Image, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {formatMs} from '../theme';
 import type {CatalogItem} from '../types';
-import {HeartIcon, MusicNoteIcon} from './Icons';
+import {LikedCover, MusicNoteIcon} from './Icons';
 
 export function CatalogRow({
   item,
@@ -36,10 +36,7 @@ export function CatalogRow({
 
       {showArt ? (
         isLiked ? (
-          <View style={[styles.art, isLibraryItem && styles.artLg, styles.likedArt]}>
-            <View style={styles.likedGlow} />
-            <HeartIcon color="#ffffff" size={isLibraryItem ? 22 : 18} />
-          </View>
+          <LikedCover size={isLibraryItem ? 58 : 48} borderRadius={isLibraryItem ? 6 : 4} />
         ) : item.art ? (
           <Image
             source={{uri: item.art}}
@@ -108,22 +105,6 @@ const styles = StyleSheet.create({
   },
   artRound: {
     borderRadius: 29,
-  },
-  likedArt: {
-    backgroundColor: '#450af5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  likedGlow: {
-    position: 'absolute',
-    right: -14,
-    bottom: -14,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#8e8ee5',
-    opacity: 0.72,
   },
   fallbackArt: {
     backgroundColor: '#282828',

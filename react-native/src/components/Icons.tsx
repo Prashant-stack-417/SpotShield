@@ -231,17 +231,28 @@ export function SkipNextIcon({color = '#ffffff', size = 18}: IconProps) {
 }
 
 export function BackIcon({color = '#ffffff', size = 22}: IconProps) {
-  const arm = Math.round(size * 0.52);
+  const arm = Math.round(size * 0.42);
   return (
     <View style={[styles.box, {width: size, height: size}]}>
       <View
         style={{
+          position: 'absolute',
+          width: Math.round(size * 0.72),
+          height: 2.2,
+          borderRadius: 1.5,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          left: Math.round(size * 0.14),
           width: arm,
           height: arm,
-          borderLeftWidth: 2.4,
-          borderBottomWidth: 2.4,
+          borderLeftWidth: 2.2,
+          borderBottomWidth: 2.2,
           borderColor: color,
-          transform: [{rotate: '45deg'}, {translateX: 3}, {translateY: -1}],
+          transform: [{rotate: '45deg'}],
         }}
       />
     </View>
@@ -560,6 +571,72 @@ export function ClockIcon({color = '#ffffff', size = 20}: IconProps) {
     <View style={[styles.box, {width: d, height: d, borderRadius: d / 2, borderWidth: 1.8, borderColor: color}]}>
       <View style={{position: 'absolute', width: 1.8, height: d * 0.28, backgroundColor: color, top: d * 0.2}} />
       <View style={{position: 'absolute', width: d * 0.24, height: 1.8, backgroundColor: color, right: d * 0.22}} />
+    </View>
+  );
+}
+
+export function LikedCover({
+  size = 56,
+  borderRadius = 6,
+  heartSize,
+}: {
+  size?: number;
+  borderRadius?: number;
+  heartSize?: number;
+}) {
+  const h = heartSize ?? Math.max(16, Math.round(size * 0.36));
+  return (
+    <View
+      style={[
+        styles.box,
+        {
+          width: size,
+          height: size,
+          borderRadius,
+          backgroundColor: '#3f15d6',
+          overflow: 'hidden',
+        },
+      ]}>
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: -size * 0.3,
+          left: -size * 0.2,
+          width: size * 1.1,
+          height: size * 1.1,
+          backgroundColor: '#220b9c',
+          transform: [{rotate: '-35deg'}],
+          opacity: 0.72,
+        }}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          bottom: -size * 0.38,
+          right: -size * 0.22,
+          width: size * 1.2,
+          height: size * 0.9,
+          backgroundColor: '#6d62e8',
+          transform: [{rotate: '-35deg'}],
+          opacity: 0.55,
+        }}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          bottom: -size * 0.45,
+          right: -size * 0.12,
+          width: size * 0.95,
+          height: size * 0.55,
+          backgroundColor: '#9fd0e5',
+          transform: [{rotate: '-35deg'}],
+          opacity: 0.52,
+        }}
+      />
+      <HeartIcon color="#ffffff" size={h} />
     </View>
   );
 }
