@@ -1304,6 +1304,7 @@
             const res = await lib.getTracks({ offset, limit });
             if (res && Array.isArray(res.items)) {
               return {
+                consumed: res.items.length,
                 total: typeof res.totalLength === "number" ? res.totalLength : res.items.length,
                 items: res.items.map((t) => ({
                   uri: t.uri || "",
@@ -1321,6 +1322,7 @@
         const data = await cosmos("GET", "me/tracks", { limit, offset });
         const rows = Array.isArray(data?.items) ? data.items : [];
         return {
+          consumed: rows.length,
           total: typeof data?.total === "number" ? data.total : rows.length,
           items: rows.map((entry) => {
             const t = entry && entry.track ? entry.track : entry;

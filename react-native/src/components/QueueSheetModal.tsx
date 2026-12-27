@@ -1,15 +1,9 @@
+import { themedStyles } from '../playerTheme';
 import React from 'react';
-import {
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import {colors, radius, touchTarget} from '../theme';
-import type {PlaybackAudit, TrackState} from '../types';
-import {Badge} from './Primitives';
+import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { radius, touchTarget } from '../theme';
+import type { PlaybackAudit, TrackState } from '../types';
+import { Badge } from './Primitives';
 
 export function QueueSheetModal({
   visible,
@@ -22,14 +16,19 @@ export function QueueSheetModal({
   audit: PlaybackAudit;
   onClose: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <TouchableOpacity style={styles.scrim} onPress={onClose} activeOpacity={1} />
         <View style={styles.sheet}>
           <View style={styles.header}>
-            <Text style={styles.title}>Queue</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close queue">
+            <Text style={styles.title}>Queue preview</Text>
+            <TouchableOpacity
+              onPress={onClose}
+              style={styles.closeBtn}
+              accessibilityLabel="Close queue"
+            >
               <Text style={styles.closeText}>✕</Text>
             </TouchableOpacity>
           </View>
@@ -57,9 +56,7 @@ export function QueueSheetModal({
               />
             </View>
             {audit.queueRestrictionReason ? (
-              <Text style={styles.reason}>
-                Restriction: {audit.queueRestrictionReason}
-              </Text>
+              <Text style={styles.reason}>Restriction: {audit.queueRestrictionReason}</Text>
             ) : null}
           </View>
 
@@ -91,122 +88,124 @@ export function QueueSheetModal({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.68)',
-  },
-  scrim: {
-    flex: 1,
-  },
-  sheet: {
-    maxHeight: '78%',
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    borderTopWidth: 1,
-    borderColor: colors.borderStrong,
-    overflow: 'hidden',
-  },
-  header: {
-    minHeight: 54,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  title: {
-    color: colors.text,
-    fontSize: 17,
-    fontWeight: '800',
-  },
-  closeBtn: {
-    width: touchTarget.min,
-    height: touchTarget.min,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeText: {
-    color: colors.subtext,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  pinned: {
-    padding: 14,
-    backgroundColor: colors.card,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    gap: 4,
-  },
-  kicker: {
-    color: colors.accent,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-  },
-  nowTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  nowSub: {
-    color: colors.subtext,
-    fontSize: 12.5,
-  },
-  badges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 6,
-  },
-  reason: {
-    color: colors.warn,
-    fontSize: 11.5,
-    marginTop: 4,
-  },
-  list: {
-    padding: 12,
-    gap: 6,
-    paddingBottom: 28,
-  },
-  empty: {
-    color: colors.subtext,
-    fontSize: 13,
-    textAlign: 'center',
-    paddingVertical: 28,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 52,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
-  },
-  index: {
-    width: 24,
-    color: colors.muted,
-    fontSize: 12.5,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  rowMeta: {
-    flex: 1,
-    minWidth: 0,
-  },
-  rowTitle: {
-    color: colors.text,
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  rowSub: {
-    color: colors.subtext,
-    fontSize: 12,
-  },
-});
+const useStyles = themedStyles(palette =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      justifyContent: 'flex-end',
+      backgroundColor: 'rgba(0,0,0,0.68)',
+    },
+    scrim: {
+      flex: 1,
+    },
+    sheet: {
+      maxHeight: '78%',
+      backgroundColor: palette.surface,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      borderTopWidth: 1,
+      borderColor: palette.borderStrong,
+      overflow: 'hidden',
+    },
+    header: {
+      minHeight: 54,
+      paddingHorizontal: 16,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+    },
+    title: {
+      color: palette.text,
+      fontSize: 17,
+      fontWeight: '800',
+    },
+    closeBtn: {
+      width: touchTarget.min,
+      height: touchTarget.min,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    closeText: {
+      color: palette.subtext,
+      fontSize: 18,
+      fontWeight: '700',
+    },
+    pinned: {
+      padding: 14,
+      backgroundColor: palette.card,
+      borderBottomWidth: 1,
+      borderBottomColor: palette.border,
+      gap: 4,
+    },
+    kicker: {
+      color: palette.accent,
+      fontSize: 11,
+      fontWeight: '700',
+      textTransform: 'uppercase',
+      letterSpacing: 0.6,
+    },
+    nowTitle: {
+      color: palette.text,
+      fontSize: 15,
+      fontWeight: '700',
+    },
+    nowSub: {
+      color: palette.subtext,
+      fontSize: 12.5,
+    },
+    badges: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+      marginTop: 6,
+    },
+    reason: {
+      color: palette.warn,
+      fontSize: 11.5,
+      marginTop: 4,
+    },
+    list: {
+      padding: 12,
+      gap: 6,
+      paddingBottom: 28,
+    },
+    empty: {
+      color: palette.subtext,
+      fontSize: 13,
+      textAlign: 'center',
+      paddingVertical: 28,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      minHeight: 52,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: radius.md,
+      backgroundColor: palette.card,
+    },
+    index: {
+      width: 24,
+      color: palette.muted,
+      fontSize: 12.5,
+      fontWeight: '700',
+      textAlign: 'center',
+    },
+    rowMeta: {
+      flex: 1,
+      minWidth: 0,
+    },
+    rowTitle: {
+      color: palette.text,
+      fontSize: 13.5,
+      fontWeight: '600',
+    },
+    rowSub: {
+      color: palette.subtext,
+      fontSize: 12,
+    },
+  }),
+);

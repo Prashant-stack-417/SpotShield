@@ -96,7 +96,7 @@ jobs:
         working-directory: react-native
         env:
           CI: "true"
-        run: npm test
+        run: npm test -- --maxWorkers=2
 
       - name: Security scan
         run: node scripts/security-scan.mjs

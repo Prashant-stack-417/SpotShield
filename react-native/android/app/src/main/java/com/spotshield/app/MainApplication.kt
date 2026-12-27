@@ -12,6 +12,8 @@ class MainApplication : Application(), ReactApplication {
   override val reactHost: ReactHost by lazy {
     getDefaultReactHost(
       context = applicationContext,
+      // Both APK variants ship an embedded Hermes bundle.
+      useDevSupport = false,
       packageList =
         PackageList(this).packages.apply {
           add(SpotShieldPackage())

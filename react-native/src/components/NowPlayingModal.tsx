@@ -1,4 +1,6 @@
-import React, {type ComponentRef, useContext, useEffect, useMemo, useRef, useState} from 'react';
+import { ToastBanner } from './Primitives';
+import { themedStyles } from '../playerTheme';
+import React, { type ComponentRef, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Modal,
@@ -10,9 +12,9 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
-import {formatMs, touchTarget} from '../theme';
-import type {PlaybackAudit, TrackState} from '../types';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { formatMs, touchTarget } from '../theme';
+import type { PlaybackAudit, TrackState } from '../types';
 import {
   ChevronDownIcon,
   MusicNoteIcon,
@@ -26,6 +28,7 @@ import {
 } from './Icons';
 
 export function NowPlayingModal({
+  toast,
   visible,
   track,
   audit,
@@ -33,6 +36,7 @@ export function NowPlayingModal({
   onCommand,
   onOpenQueue,
 }: {
+  toast?: { msg: string; isError?: boolean } | null;
   visible: boolean;
   track: TrackState;
   audit: PlaybackAudit;
@@ -40,16 +44,21 @@ export function NowPlayingModal({
   onCommand: (cmd: string) => void;
   onOpenQueue: () => void;
 }) {
-  const insets = useContext(SafeAreaInsetsContext) ?? {top: 0, bottom: 0, left: 0, right: 0};
-  const {height, width} = useWindowDimensions();
-  const isLandscape = width >= 620 && height <= 500;
+  const styles = useStyles();
+  const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
+  const { height, width } = useWindowDimensions();
+  const isLandscape = width > height && height <= 540;
   const [scrubMs, setScrubMs] = useState<number | null>(null);
   const [pendingSeekMs, setPendingSeekMs] = useState<number | null>(null);
   const seekBarRef = useRef<ComponentRef<typeof View> | null>(null);
   const seekBarPageX = useRef(0);
   const seekBarWidth = useRef(1);
   const durationRef = useRef(track.durationMs);
-  durationRef.current = track.durationMs;
+  durationRef.current = audit.capabilities.seek === false ? 0 : track.durationMs;
+  useEffect(() => {
+    setPendingSeekMs(null);
+    setScrubMs(null);
+  }, [track.title, track.artist, visible]);
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const swipeFired = useRef(false);
 
@@ -59,16 +68,19 @@ export function NowPlayingModal({
     };
   }, []);
 
+  const canToggle = audit.hasSession || track.hasSession || audit.capabilities.playPause === 'SUPPORTED';
   const canShuffle = audit.capabilities.shuffleControl === 'SUPPORTED';
   const canRepeat = audit.capabilities.repeatControl === 'SUPPORTED';
-  const canPrev = audit.capabilities.skipPrevious !== 'PREMIUM_RESTRICTED';
-  const canNext = audit.capabilities.skipNext !== 'PREMIUM_RESTRICTED';
+  const modes = [0];
+  if (audit.capabilities.repeatContext !== false) modes.push(1);
+  if (audit.capabilities.repeatTrack !== false) modes.push(2);
+  const nextRepeat = modes[(modes.indexOf(audit.repeatMode) + 1) % modes.length];
+  const canPrev = audit.capabilities.skipPrevious === 'SUPPORTED';
+  const canNext = audit.capabilities.skipNext === 'SUPPORTED';
 
   const displayPos = scrubMs ?? pendingSeekMs ?? track.positionMs;
   const progress =
-    track.durationMs > 0
-      ? Math.max(0, Math.min(1, displayPos / track.durationMs))
-      : 0;
+    track.durationMs > 0 ? Math.max(0, Math.min(1, displayPos / track.durationMs)) : 0;
 
   const measureSeekBar = () => {
     seekBarRef.current?.measureInWindow?.((x, _y, w) => {
@@ -150,7 +162,7 @@ export function NowPlayingModal({
       <View style={styles.screen}>
         {track.artUrl ? (
           <Image
-            source={{uri: track.artUrl}}
+            source={{ uri: track.artUrl }}
             blurRadius={34}
             resizeMode="cover"
             style={styles.backdropImg}
@@ -159,12 +171,13 @@ export function NowPlayingModal({
         <View pointerEvents="none" style={styles.scrimTop} />
         <View pointerEvents="none" style={styles.scrimBottom} />
 
-        <View style={[styles.inner, {paddingTop: insets.top, paddingBottom: insets.bottom + 8}]}>
+        <View style={[styles.inner, { paddingTop: insets.top, paddingBottom: insets.bottom + 8 }]}>
           <View style={styles.topBar}>
             <TouchableOpacity
               onPress={onClose}
               style={styles.iconBtn}
-              accessibilityLabel="Collapse Now Playing">
+              accessibilityLabel="Collapse Now Playing"
+            >
               <ChevronDownIcon color="#ffffff" size={24} />
             </TouchableOpacity>
             <View style={styles.topCenter}>
@@ -176,7 +189,8 @@ export function NowPlayingModal({
             <TouchableOpacity
               onPress={onOpenQueue}
               style={styles.iconBtn}
-              accessibilityLabel="Open Queue">
+              accessibilityLabel="Open Queue"
+            >
               <QueueIcon color="#ffffff" size={20} />
             </TouchableOpacity>
           </View>
@@ -184,9 +198,10 @@ export function NowPlayingModal({
           <ScrollView contentContainerStyle={[styles.body, isLandscape && styles.bodyLandscape]}>
             <View
               {...artworkSwipe.panHandlers}
-              style={[styles.artBox, {width: artSize, height: artSize}]}>
+              style={[styles.artBox, { width: artSize, height: artSize }]}
+            >
               {track.artUrl ? (
-                <Image source={{uri: track.artUrl}} style={styles.artImg} />
+                <Image source={{ uri: track.artUrl }} style={styles.artImg} />
               ) : (
                 <View style={styles.artPlaceholder}>
                   <MusicNoteIcon color="#b3b3b3" size={64} />
@@ -215,15 +230,16 @@ export function NowPlayingModal({
                     measureSeekBar();
                   }}
                   {...seekResponder.panHandlers}
-                  style={styles.seekHit}>
+                  style={styles.seekHit}
+                >
                   <View pointerEvents="none" style={styles.seekTrack}>
                     <View
                       pointerEvents="none"
-                      style={[styles.seekFill, {width: `${Math.round(progress * 1000) / 10}%`}]}
+                      style={[styles.seekFill, { width: `${Math.round(progress * 1000) / 10}%` }]}
                     />
                     <View
                       pointerEvents="none"
-                      style={[styles.seekThumb, {left: `${Math.round(progress * 1000) / 10}%`}]}
+                      style={[styles.seekThumb, { left: `${Math.round(progress * 1000) / 10}%` }]}
                     />
                   </View>
                 </View>
@@ -240,11 +256,9 @@ export function NowPlayingModal({
                     onCommand(audit.shuffleEnabled ? 'cmd-shuffle-off' : 'cmd-shuffle-on')
                   }
                   accessibilityLabel="Toggle shuffle"
-                  style={[styles.ctrlBtn, !canShuffle && styles.dim]}>
-                  <ShuffleIcon
-                    color={audit.shuffleEnabled ? '#1ed760' : '#ffffff'}
-                    size={22}
-                  />
+                  style={[styles.ctrlBtn, !canShuffle && styles.dim]}
+                >
+                  <ShuffleIcon color={audit.shuffleEnabled ? '#1ed760' : '#ffffff'} size={22} />
                   {audit.shuffleEnabled ? <View style={styles.activeDot} /> : null}
                 </TouchableOpacity>
 
@@ -252,14 +266,17 @@ export function NowPlayingModal({
                   disabled={!canPrev}
                   onPress={() => onCommand('prev')}
                   accessibilityLabel="Previous track"
-                  style={[styles.ctrlBtn, !canPrev && styles.dim]}>
+                  style={[styles.ctrlBtn, !canPrev && styles.dim]}
+                >
                   <SkipPrevIcon color="#ffffff" size={28} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  disabled={!canToggle}
                   onPress={() => onCommand('toggle')}
                   accessibilityLabel={track.playing ? 'Pause' : 'Play'}
-                  style={styles.playBtn}>
+                  style={styles.playBtn}
+                >
                   {track.playing ? (
                     <PauseIcon color="#000000" size={26} />
                   ) : (
@@ -271,19 +288,18 @@ export function NowPlayingModal({
                   disabled={!canNext}
                   onPress={() => onCommand('next')}
                   accessibilityLabel="Next track"
-                  style={[styles.ctrlBtn, !canNext && styles.dim]}>
+                  style={[styles.ctrlBtn, !canNext && styles.dim]}
+                >
                   <SkipNextIcon color="#ffffff" size={28} />
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   disabled={!canRepeat}
-                  onPress={() => onCommand(`cmd-repeat-${(audit.repeatMode + 1) % 3}`)}
+                  onPress={() => onCommand(`cmd-repeat-${nextRepeat}`)}
                   accessibilityLabel="Cycle repeat"
-                  style={[styles.ctrlBtn, !canRepeat && styles.dim]}>
-                  <RepeatIcon
-                    color={audit.repeatMode > 0 ? '#1ed760' : '#ffffff'}
-                    size={22}
-                  />
+                  style={[styles.ctrlBtn, !canRepeat && styles.dim]}
+                >
+                  <RepeatIcon color={audit.repeatMode > 0 ? '#1ed760' : '#ffffff'} size={22} />
                   {audit.repeatMode === 2 ? (
                     <Text style={styles.repeatOne}>1</Text>
                   ) : audit.repeatMode === 1 ? (
@@ -295,7 +311,8 @@ export function NowPlayingModal({
               <TouchableOpacity
                 activeOpacity={0.82}
                 onPress={onOpenQueue}
-                style={styles.upNextCard}>
+                style={styles.upNextCard}
+              >
                 <View style={styles.upNextHeader}>
                   <Text style={styles.upNextLabel}>Up next</Text>
                   <QueueIcon color="#ffffff" size={16} />
@@ -309,223 +326,226 @@ export function NowPlayingModal({
             </View>
           </ScrollView>
         </View>
+        <ToastBanner toast={toast ?? null} />
       </View>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#121212',
-  },
-  backdropImg: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: '100%',
-    height: '100%',
-    opacity: 0.65,
-  },
-  scrimTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '45%',
-    backgroundColor: 'rgba(0,0,0,0.36)',
-  },
-  scrimBottom: {
-    position: 'absolute',
-    top: '35%',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.68)',
-  },
-  inner: {
-    flex: 1,
-  },
-  topBar: {
-    minHeight: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-  },
-  topCenter: {
-    flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    gap: 1,
-  },
-  topOverline: {
-    color: 'rgba(255,255,255,0.78)',
-    fontSize: 10.5,
-    fontWeight: '600',
-    letterSpacing: 1,
-  },
-  topTitle: {
-    color: '#ffffff',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  iconBtn: {
-    width: touchTarget.min,
-    height: touchTarget.min,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  body: {
-    flexGrow: 1,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 22,
-    paddingTop: 14,
-    paddingBottom: 14,
-    gap: 20,
-  },
-  bodyLandscape: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 28,
-  },
-  artBox: {
-    borderRadius: 8,
-    overflow: 'hidden',
-    backgroundColor: '#282828',
-    elevation: 14,
-  },
-  artImg: {
-    width: '100%',
-    height: '100%',
-  },
-  artPlaceholder: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  panel: {
-    width: '100%',
-    maxWidth: 420,
-    gap: 14,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  metaText: {
-    flex: 1,
-    gap: 3,
-  },
-  trackTitle: {
-    color: '#ffffff',
-    fontSize: 23,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-  },
-  trackArtist: {
-    color: 'rgba(255,255,255,0.76)',
-    fontSize: 15.5,
-    fontWeight: '500',
-  },
-  seekSection: {
-    gap: 2,
-  },
-  seekHit: {
-    height: 32,
-    justifyContent: 'center',
-  },
-  seekTrack: {
-    height: 3.5,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.28)',
-    justifyContent: 'center',
-  },
-  seekFill: {
-    height: 3.5,
-    borderRadius: 2,
-    backgroundColor: '#ffffff',
-  },
-  seekThumb: {
-    position: 'absolute',
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginLeft: -6,
-    backgroundColor: '#ffffff',
-  },
-  timeRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  timeText: {
-    color: 'rgba(255,255,255,0.72)',
-    fontSize: 11.5,
-    fontVariant: ['tabular-nums'],
-  },
-  controls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  ctrlBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  activeDot: {
-    position: 'absolute',
-    bottom: 6,
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#1ed760',
-  },
-  repeatOne: {
-    position: 'absolute',
-    color: '#1ed760',
-    fontSize: 9,
-    fontWeight: '900',
-  },
-  playBtn: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  upNextCard: {
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 4,
-    marginTop: 6,
-  },
-  upNextHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  upNextLabel: {
-    color: '#ffffff',
-    fontSize: 14.5,
-    fontWeight: '800',
-  },
-  upNextTitle: {
-    color: 'rgba(255,255,255,0.82)',
-    fontSize: 13,
-  },
-  dim: {
-    opacity: 0.32,
-  },
-});
+const useStyles = themedStyles(palette =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: palette.bg,
+    },
+    backdropImg: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: '100%',
+      height: '100%',
+      opacity: 0.65,
+    },
+    scrimTop: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: '45%',
+      backgroundColor: 'rgba(0,0,0,0.36)',
+    },
+    scrimBottom: {
+      position: 'absolute',
+      top: '35%',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      backgroundColor: 'rgba(0,0,0,0.68)',
+    },
+    inner: {
+      flex: 1,
+    },
+    topBar: {
+      minHeight: 54,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 8,
+    },
+    topCenter: {
+      flex: 1,
+      alignItems: 'center',
+      paddingHorizontal: 8,
+      gap: 1,
+    },
+    topOverline: {
+      color: 'rgba(255,255,255,0.78)',
+      fontSize: 10.5,
+      fontWeight: '600',
+      letterSpacing: 1,
+    },
+    topTitle: {
+      color: palette.text,
+      fontSize: 13.5,
+      fontWeight: '700',
+    },
+    iconBtn: {
+      width: touchTarget.min,
+      height: touchTarget.min,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    body: {
+      flexGrow: 1,
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 22,
+      paddingTop: 14,
+      paddingBottom: 14,
+      gap: 20,
+    },
+    bodyLandscape: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 28,
+    },
+    artBox: {
+      borderRadius: 8,
+      overflow: 'hidden',
+      backgroundColor: palette.card,
+      elevation: 14,
+    },
+    artImg: {
+      width: '100%',
+      height: '100%',
+    },
+    artPlaceholder: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    panel: {
+      width: '100%',
+      maxWidth: 420,
+      gap: 14,
+    },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    metaText: {
+      flex: 1,
+      gap: 3,
+    },
+    trackTitle: {
+      color: palette.text,
+      fontSize: 23,
+      fontWeight: '800',
+      letterSpacing: -0.3,
+    },
+    trackArtist: {
+      color: 'rgba(255,255,255,0.76)',
+      fontSize: 15.5,
+      fontWeight: '500',
+    },
+    seekSection: {
+      gap: 2,
+    },
+    seekHit: {
+      height: 32,
+      justifyContent: 'center',
+    },
+    seekTrack: {
+      height: 3.5,
+      borderRadius: 2,
+      backgroundColor: 'rgba(255,255,255,0.28)',
+      justifyContent: 'center',
+    },
+    seekFill: {
+      height: 3.5,
+      borderRadius: 2,
+      backgroundColor: '#ffffff',
+    },
+    seekThumb: {
+      position: 'absolute',
+      width: 12,
+      height: 12,
+      borderRadius: 6,
+      marginLeft: -6,
+      backgroundColor: '#ffffff',
+    },
+    timeRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+    },
+    timeText: {
+      color: 'rgba(255,255,255,0.72)',
+      fontSize: 11.5,
+      fontVariant: ['tabular-nums'],
+    },
+    controls: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    ctrlBtn: {
+      width: 50,
+      height: 50,
+      borderRadius: 25,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    activeDot: {
+      position: 'absolute',
+      bottom: 6,
+      width: 4,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: palette.accent,
+    },
+    repeatOne: {
+      position: 'absolute',
+      color: palette.accent,
+      fontSize: 9,
+      fontWeight: '900',
+    },
+    playBtn: {
+      width: 66,
+      height: 66,
+      borderRadius: 33,
+      backgroundColor: '#ffffff',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    upNextCard: {
+      backgroundColor: 'rgba(255,255,255,0.12)',
+      borderRadius: 12,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      gap: 4,
+      marginTop: 6,
+    },
+    upNextHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    upNextLabel: {
+      color: palette.text,
+      fontSize: 14.5,
+      fontWeight: '800',
+    },
+    upNextTitle: {
+      color: 'rgba(255,255,255,0.82)',
+      fontSize: 13,
+    },
+    dim: {
+      opacity: 0.32,
+    },
+  }),
+);

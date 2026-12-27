@@ -64,6 +64,7 @@ import java.nio.charset.StandardCharsets
 class PlayerHost private constructor(activity: Activity) {
 
     interface HostListener {
+        fun onConnection(status: String)
         fun onTrackChanged(trackJson: String)
         fun onPlaybackAuditChanged(auditJson: String)
         fun onOpenDashboardRequested()
@@ -81,7 +82,7 @@ class PlayerHost private constructor(activity: Activity) {
     @Volatile
     private var listener: HostListener? = null
 
-    private val web: WebView = WebView(contextWrapper)
+    private var web: WebView = WebView(contextWrapper)
     private var playerPort: WebMessagePort? = null
     private var defaultWebViewUa: String = ""
     private var currentUaMode: WebViewPolicy.UserAgentMode = WebViewPolicy.UserAgentMode.MOBILE_VIEW
@@ -159,6 +160,15 @@ class PlayerHost private constructor(activity: Activity) {
 
     @Volatile
     private var handshakeConfirmed = false
+
+    @Volatile
+    var connection = "loading"
+        private set
+
+    private fun publishConnection(status: String) {
+        connection = status
+        listener?.onConnection(status)
+    }
     private var handshakeRetryCount = 0
     private val maxHandshakeRetries = 3
     private val handshakeTimeoutMs = 3000L
@@ -203,6 +213,12 @@ class PlayerHost private constructor(activity: Activity) {
         }, 10_000)
     }
 
+    private fun useDesktopViewport(mode: WebViewPolicy.UserAgentMode): Boolean {
+        val config = store.readPlaybackConfig()
+        return mode == WebViewPolicy.UserAgentMode.DESKTOP_VIEW ||
+            (config.userAgentMode == "native_mobile_shell" && !config.mobileResponsiveLayout)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
         val settings = web.settings
@@ -223,7 +239,7 @@ class PlayerHost private constructor(activity: Activity) {
         settings.allowContentAccess = false
         defaultWebViewUa = settings.userAgentString
         currentUaMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
-        settings.loadWithOverviewMode = (currentUaMode == WebViewPolicy.UserAgentMode.DESKTOP_VIEW)
+        settings.loadWithOverviewMode = useDesktopViewport(currentUaMode)
         settings.userAgentString = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
 
         web.isFocusable = true
@@ -245,7 +261,8 @@ class PlayerHost private constructor(activity: Activity) {
                     if (isAuth && !usingAuthUa) {
                         usingAuthUa = true
                         showedGoogleHelp = false
-                        val authUa = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
+                        view.settings.loadWithOverviewMode = false
+                        val authUa = defaultWebViewUa
                         if (view.settings.userAgentString != authUa) {
                             view.settings.userAgentString = authUa
                             view.loadUrl(raw)
@@ -257,7 +274,7 @@ class PlayerHost private constructor(activity: Activity) {
                         flushCookies()
                         currentUaMode = WebViewPolicy.UserAgentMode.fromKey(store.readPlaybackConfig().userAgentMode)
                         val targetUa = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
-                        view.settings.loadWithOverviewMode = (currentUaMode == WebViewPolicy.UserAgentMode.DESKTOP_VIEW)
+                        view.settings.loadWithOverviewMode = useDesktopViewport(currentUaMode)
                         if (view.settings.userAgentString != targetUa) {
                             view.settings.userAgentString = targetUa
                             view.loadUrl(raw)
@@ -269,6 +286,10 @@ class PlayerHost private constructor(activity: Activity) {
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                if (view !== web) return
+                invalidateChannel()
+                if (WebViewPolicy.isAuthUrl(url)) resetSession()
+                else publishConnection("loading")
                 if (WebViewPolicy.isPlayerUrl(url)) injectRuntime(installChannel = false)
             }
 
@@ -294,13 +315,23 @@ class PlayerHost private constructor(activity: Activity) {
                     false
                 }
                 Log.w(TAG, "Spotify WebView renderer exited (didCrash=$crashed)")
-                lastExtensionError = "Spotify WebView renderer exited (didCrash=$crashed). Restart app to recover."
+                if (view !== web) return true
+                lastExtensionError = "Spotify WebView renderer exited (didCrash=$crashed)."
+                val parent = web.parent as? ViewGroup
+                parent?.removeView(web)
+                web.destroy()
                 try { playerPort?.close() } catch (_: Exception) {}
                 playerPort = null
                 handshakeInProgress = false
                 handshakeConfirmed = false
                 failPendingCatalogRequests("Spotify WebView renderer exited.")
-                main.post { listener?.onRendererGone(crashed) }
+                listener?.onRendererGone(crashed)
+                resetSession()
+                web = WebView(contextWrapper)
+                configureWebView()
+                parent?.addView(web, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                publishConnection("loading")
+                web.loadUrl(WebViewPolicy.PLAYER_URL)
                 return true
             }
         }
@@ -374,7 +405,7 @@ class PlayerHost private constructor(activity: Activity) {
 
     private fun attachWebMessageChannel() {
         if (!WebViewPolicy.isPlayerUrl(web.url)) return
-        if (handshakeInProgress) return
+        if (handshakeInProgress || handshakeConfirmed) return
         try {
             playerPort?.close()
             val ports = web.createWebMessageChannel()
@@ -385,7 +416,7 @@ class PlayerHost private constructor(activity: Activity) {
             handshakeConfirmed = false
             local.setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
                 override fun onMessage(port: WebMessagePort, message: WebMessage?) {
-                    handleBridgeMessage(message?.data)
+                    if (playerPort === port) handleBridgeMessage(message?.data)
                 }
             }, main)
             val handshake = java.util.UUID.randomUUID().toString()
@@ -393,7 +424,7 @@ class PlayerHost private constructor(activity: Activity) {
                 if (playerPort === local && WebViewPolicy.isPlayerUrl(web.url)) {
                     web.postWebMessage(WebMessage(handshake, arrayOf(remote)), Uri.parse(WebViewPolicy.PLAYER_URL))
                     main.postDelayed({
-                        if (handshakeInProgress && !handshakeConfirmed) {
+                        if (playerPort === local && handshakeInProgress && !handshakeConfirmed) {
                             handshakeRetryCount++
                             if (handshakeRetryCount <= maxHandshakeRetries) {
                                 Log.w(TAG, "WebMessageChannel handshake timeout, retry $handshakeRetryCount/$maxHandshakeRetries")
@@ -410,7 +441,7 @@ class PlayerHost private constructor(activity: Activity) {
                     }, handshakeTimeoutMs)
                 } else {
                     remote.close()
-                    handshakeInProgress = false
+                    if (playerPort === local) handshakeInProgress = false
                 }
             }
         } catch (e: Exception) {
@@ -440,7 +471,7 @@ class PlayerHost private constructor(activity: Activity) {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             allowFileAccess = false
             allowContentAccess = false
-            userAgentString = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
+            userAgentString = defaultWebViewUa
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(popup, true)
         popup.webViewClient = object : WebViewClient() {
@@ -493,7 +524,7 @@ class PlayerHost private constructor(activity: Activity) {
                         .setNeutralButton("Set Spotify Password") { _, _ ->
                             dismissAuthPopup()
                             usingAuthUa = true
-                            web.settings.userAgentString = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
+                            web.settings.userAgentString = defaultWebViewUa
                             web.loadUrl("https://accounts.spotify.com/en/password-reset")
                         }
                         .setNegativeButton("Dismiss", null)
@@ -516,11 +547,39 @@ class PlayerHost private constructor(activity: Activity) {
         authPopupWeb = null
     }
 
+    private fun invalidateChannel() {
+        playerPort?.close()
+        playerPort = null
+        handshakeInProgress = false
+        handshakeConfirmed = false
+        handshakeRetryCount = 0
+        failPendingCatalogRequests("Player reloading.")
+    }
+
+    private fun resetSession() {
+        hasSession = false
+        shuffleOrderVerifier.reset()
+        latestTrack = PlaybackService.Track()
+        latestRestrictions = WebRestrictions()
+        latestQueueState = QueueInspector.QueueState()
+        latestCapabilities = PlaybackCapabilities.evaluate(SessionSnapshot(hasSession = false))
+        latestLastControlResult = null
+        latestShuffleEnabled = false
+        latestSmartShuffleEnabled = false
+        latestRepeatMode = 0
+        latestRuntimeDiagnostics = JSONObject()
+        PlaybackService.update(appContext, latestTrack)
+        publishConnection("login")
+    }
+
     fun navigateToLogin() {
         main.post {
+            invalidateChannel()
+            resetSession()
             showedGoogleHelp = false
             usingAuthUa = true
-            web.settings.userAgentString = WebViewPolicy.mobileChromeUserAgent(defaultWebViewUa)
+            web.settings.loadWithOverviewMode = false
+            web.settings.userAgentString = defaultWebViewUa
             web.loadUrl("https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F")
         }
     }
@@ -605,7 +664,7 @@ class PlayerHost private constructor(activity: Activity) {
             if (nextMode != currentUaMode || !usingAuthUa) {
                 currentUaMode = nextMode
                 if (!usingAuthUa) {
-                    web.settings.loadWithOverviewMode = (nextMode == WebViewPolicy.UserAgentMode.DESKTOP_VIEW)
+                    web.settings.loadWithOverviewMode = useDesktopViewport(nextMode)
                     web.settings.userAgentString = targetUa
                 }
             }
@@ -641,6 +700,18 @@ class PlayerHost private constructor(activity: Activity) {
             return true
         }
         if (!web.canGoBack()) return false
+        // Android history can restore a cached desktop page after a mode change.
+        if (usingAuthUa && WebViewPolicy.isAuthUrl(web.url)) {
+            val history = web.copyBackForwardList()
+            val previous = history.getItemAtIndex(history.currentIndex - 1)?.url
+            if (previous != null && WebViewPolicy.isPlayerUrl(previous)) {
+                usingAuthUa = false
+                web.settings.loadWithOverviewMode = useDesktopViewport(currentUaMode)
+                web.settings.userAgentString = WebViewPolicy.resolveUserAgent(currentUaMode, defaultWebViewUa)
+                web.goBack()
+                return true
+            }
+        }
         web.goBack()
         return true
     }
@@ -664,6 +735,10 @@ class PlayerHost private constructor(activity: Activity) {
             if (!WebViewPolicy.isPlayerUrl(web.url)) return@post
             try {
                 val safeState = if (stateObj != null) JSONObject(stateObj.toString()) else JSONObject()
+                // The shared web bundle defaults to legacy mobile mode on an empty store.
+                if (!safeState.has("playback")) {
+                    safeState.put("playback", JSONObject().put("userAgentMode", store.readPlaybackConfig().userAgentMode))
+                }
                 safeState.optJSONObject("options")?.remove("githubToken")
                 val extArr = safeState.optJSONArray("extensions")
                 if (extArr != null) {
@@ -733,8 +808,8 @@ class PlayerHost private constructor(activity: Activity) {
                 onDone(JSONObject().put("error", "Unsupported catalog op").toString())
                 return@post
             }
-            if (playerPort == null || !WebViewPolicy.isPlayerUrl(web.url)) {
-                onDone(JSONObject().put("error", "Open Spotify Web Player once to sign in and connect.").toString())
+            if (!handshakeConfirmed || playerPort == null || !WebViewPolicy.isPlayerUrl(web.url)) {
+                onDone(JSONObject().put("error", if (WebViewPolicy.isAuthUrl(web.url)) "Sign in to Spotify." else "Connecting to Spotify…").toString())
                 return@post
             }
             val reqId = "ui:${java.util.UUID.randomUUID()}"
@@ -769,6 +844,7 @@ class PlayerHost private constructor(activity: Activity) {
         if (src.has("title")) out.put("title", BridgeSecurityPolicy.clipText(src.optString("title", ""), 160))
         if (src.has("subtitle")) out.put("subtitle", BridgeSecurityPolicy.clipText(src.optString("subtitle", ""), 200))
         if (src.has("art")) out.put("art", BridgeSecurityPolicy.sanitizeImageUrl(src.optString("art", "")))
+        if (src.has("nextOffset")) out.put("nextOffset", src.optInt("nextOffset", 0))
         if (src.has("total")) out.put("total", src.optInt("total", 0))
         val rawItems = src.optJSONArray("items")
         if (rawItems != null) {
@@ -818,6 +894,7 @@ class PlayerHost private constructor(activity: Activity) {
                     handshakeConfirmed = true
                     handshakeInProgress = false
                     handshakeRetryCount = 0
+                    publishConnection("ready")
                     Log.i(TAG, "WebMessageChannel handshake confirmed")
                 }
                 "chrome" -> Unit
@@ -829,7 +906,16 @@ class PlayerHost private constructor(activity: Activity) {
                     hasOpenOverlay = open
                     listener?.onOverlayStateChanged(open)
                 }
-                "diagnostics" -> latestRuntimeDiagnostics = msg.optJSONObject("diagnostics") ?: JSONObject()
+                "diagnostics" -> {
+                    val diag = msg.optJSONObject("diagnostics") ?: JSONObject()
+                    val previouslyReady = latestRuntimeDiagnostics.optBoolean("playerApiReady")
+                    val previousToken = latestRuntimeDiagnostics.optJSONObject("authStatus")?.optBoolean("hasToken") == true
+                    latestRuntimeDiagnostics = diag
+                    if ((!previouslyReady && diag.optBoolean("playerApiReady")) ||
+                        (!previousToken && diag.optJSONObject("authStatus")?.optBoolean("hasToken") == true)) {
+                        publishConnection("ready")
+                    }
+                }
                 "extensionError" -> {
                     val extName = BridgeSecurityPolicy.clipText(msg.optString("name", "unknown"), 80)
                     val err = AuthSessionPolicy.redactSensitiveText(
@@ -1046,6 +1132,9 @@ class PlayerHost private constructor(activity: Activity) {
                     .put("skipNext", latestCapabilities.skipNext.name)
                     .put("skipPrevious", latestCapabilities.skipPrevious.name)
                     .put("shuffleControl", latestCapabilities.shuffleControl.name)
+                    .put("repeatContext", hasSession && latestRestrictions.disallowRepeatContextReasons.isEmpty())
+                    .put("repeatTrack", hasSession && latestRestrictions.disallowRepeatTrackReasons.isEmpty())
+                    .put("seek", hasSession && latestRestrictions.disallowSeekReasons.isEmpty())
                     .put("repeatControl", latestCapabilities.repeatControl.name)
                     .put("sequentialPlayback", latestCapabilities.sequentialPlayback.name)
             )
@@ -1111,7 +1200,7 @@ class PlayerHost private constructor(activity: Activity) {
         private const val TAG = "SpotShieldPlayerHost"
         private const val CSS_MAP_URL = "https://raw.githubusercontent.com/spicetify/cli/main/css-map.json"
         private const val CSS_MAP_TTL_MS = 24 * 60 * 60 * 1000L
-        private val ALLOWED_UI_CATALOG_OPS = setOf("home", "library", "likedTracks", "playlistTracks", "search", "profile", "play")
+        private val ALLOWED_UI_CATALOG_OPS = setOf("home", "library", "likedTracks", "playlistTracks", "search", "profile", "play", "control", "artist", "recents", "webSearch")
 
         @SuppressLint("StaticFieldLeak")
         @Volatile

@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   Modal,
   ScrollView,
@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {importBackup} from '../core/backup';
 import {spicetifyCore} from '../core/spicetifyCore';
 import {SpotShieldBridge} from '../native/SpotShieldBridge';
 import {colors, radius} from '../theme';
@@ -24,6 +25,7 @@ export function SettingsScreen({
   onRefreshDiagnostics,
   onRefreshAudit,
   onOpenQueue,
+  onLogin,
   onResetAll,
   onToast,
 }: {
@@ -36,10 +38,12 @@ export function SettingsScreen({
   onRefreshDiagnostics: () => Promise<void>;
   onRefreshAudit: () => Promise<void>;
   onOpenQueue: () => void;
+  onLogin?: (clear: boolean) => void;
   onResetAll: () => Promise<void>;
   onToast: (msg: string, isError?: boolean) => void;
 }) {
   const [tokenDraft, setTokenDraft] = useState(state.options.githubToken || '');
+  useEffect(() => { setTokenDraft(state.options.githubToken); }, [state.options.githubToken]);
   const [importOpen, setImportOpen] = useState(false);
   const [importJson, setImportJson] = useState('');
   const [busyMap, setBusyMap] = useState(false);
@@ -62,14 +66,16 @@ export function SettingsScreen({
 
   const applyImport = async () => {
     try {
-      const parsed = JSON.parse(importJson) as {state?: unknown};
-      const next = spicetifyCore.normalizeState(parsed.state ?? parsed);
+      const next = importBackup(importJson, state);
       await onUpdate(() => next);
       setImportOpen(false);
       setImportJson('');
-      onToast('Imported SpotShield backup.');
+      setTokenDraft(next.options.githubToken);
+      await SpotShieldBridge.reloadPlayer(false);
+      onToast('Backup restored. Review imported plugins before enabling them.');
     } catch {
-      onToast('Invalid JSON backup.', true);
+      setImportOpen(false);
+      onToast('Could not restore settings. Check the backup format and available storage.', true);
     }
   };
 
@@ -79,6 +85,7 @@ export function SettingsScreen({
         title="SpotShield Web"
         subtitle={`v${appInfo.version} · API ${appInfo.androidApi} · ${appInfo.deviceModel}`}
       />
+      <ActionButton label="Spotify Login" onPress={() => onLogin?.(false)} />
       <Card>
         <ToggleRow
           label="Enable SpotShield customizations"
@@ -101,6 +108,7 @@ export function SettingsScreen({
           <Text style={styles.label}>Spotify Interface Mode</Text>
           <View style={styles.badgeWrap}>
             <ChipButton
+              style={styles.modeButton}
               label="Native Mobile UI"
               active={state.playback.userAgentMode === 'native_mobile_shell'}
               onPress={async () => {
@@ -117,6 +125,7 @@ export function SettingsScreen({
               }}
             />
             <ChipButton
+              style={styles.modeButton}
               label="Mobile App UI"
               active={state.playback.userAgentMode === 'native_mobile_ua'}
               onPress={async () => {
@@ -133,6 +142,7 @@ export function SettingsScreen({
               }}
             />
             <ChipButton
+              style={styles.modeButton}
               label="Desktop Full"
               active={state.playback.userAgentMode === 'desktop'}
               onPress={async () => {
@@ -149,6 +159,7 @@ export function SettingsScreen({
               }}
             />
             <ChipButton
+              style={styles.modeButton}
               label="Mobile Adapter"
               active={
                 state.playback.userAgentMode !== 'native_mobile_shell' &&
@@ -170,9 +181,8 @@ export function SettingsScreen({
             />
           </View>
           <Text style={styles.modeNote}>
-            Native Mobile UI runs Spotify Desktop Web hidden underneath for full streaming while
-            showing native Home, Search, Library, and Now Playing screens. Mobile App UI loads
-            Spotify&apos;s untouched mobile site.
+            Native Mobile UI uses SpotShield screens. Mobile App UI opens Spotify’s mobile site.
+            Tap Player to try the selected mode.
           </Text>
         </View>
         <ToggleRow
@@ -346,18 +356,12 @@ export function SettingsScreen({
               );
             }}
           />
-          <ActionButton
-            compact
-            label="Spotify Login"
-            style={styles.flex}
-            onPress={() => SpotShieldBridge.openLogin()}
-          />
         </View>
         <ActionButton
           compact
           variant="danger"
           label="Clear Cookies & Re-login"
-          onPress={() => SpotShieldBridge.clearCookies()}
+          onPress={() => onLogin?.(true)}
         />
       </Card>
 
@@ -436,6 +440,7 @@ export function SettingsScreen({
 const styles = StyleSheet.create({
   container: {padding: 14, gap: 10, paddingBottom: 110},
   rowBetween: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10},
+  modeButton: {width: '48%', minHeight: 48, paddingHorizontal: 5, paddingVertical: 6, borderRadius: 14},
   badgeWrap: {flexDirection: 'row', flexWrap: 'wrap', gap: 6},
   btnRow: {flexDirection: 'row', gap: 8, alignItems: 'center'},
   uaBlock: {gap: 6, paddingTop: 4},

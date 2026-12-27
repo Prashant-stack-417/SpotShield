@@ -70,6 +70,10 @@ class SpotShieldBridgeModule(
         }
     }
 
+    override fun onConnection(status: String) {
+        emitEvent("spotshield:connection", status)
+    }
+
     override fun onTrackChanged(trackJson: String) {
         emitEvent("spotshield:track", trackJson)
     }
@@ -111,6 +115,7 @@ class SpotShieldBridgeModule(
                 UiThreadUtil.runOnUiThread {
                     try {
                         hostOrNull()?.let { host ->
+                            PlaybackService.applyPreference(reactContext)
                             host.pushState()
                             host.notifyStateChanged()
                         }
@@ -130,6 +135,7 @@ class SpotShieldBridgeModule(
             val pm = reactContext.getSystemService(PowerManager::class.java)
             val batteryUnrestricted = pm?.isIgnoringBatteryOptimizations(reactContext.packageName) ?: false
             val map = Arguments.createMap().apply {
+                putString("connection", PlayerHost.peek()?.connection ?: "loading")
                 putString("version", PlayerHost.getVersionName(reactContext))
                 putInt("androidApi", Build.VERSION.SDK_INT)
                 putString("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
