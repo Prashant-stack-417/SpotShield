@@ -113,3 +113,83 @@ test("dashboard.js compiles cleanly and has no removed latestPlayback references
   assert.equal(/\blatestPlayback\b/.test(dashSrc), false);
   assert.ok(dashSrc.includes("loadCuratedFallbackExts"));
 });
+
+function connectCatalog(platform = {}) {
+  let receive;
+  const replies = new Map();
+  const navigations = [];
+  const player = {
+    data: {item: {uri: 'spotify:track:previous'}, isPaused: false},
+    getProgress: () => 0,
+    isPlaying: () => true,
+  };
+  const win = {
+    location: {origin: 'https://open.spotify.com', assign: url => navigations.push(url)},
+    addEventListener: (type, handler) => { if (type === 'message') receive = handler; },
+    Spicetify: {Player: player, Platform: platform},
+  };
+  const port = {
+    start() {},
+    postMessage(raw) {
+      const reply = JSON.parse(raw);
+      if (reply.reqId) replies.get(reply.reqId)(reply);
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'extension/runtime/android-player-glue.js'), 'utf8'), {
+    window: win, top: win, location: win.location,
+    setInterval() {}, setTimeout(fn) { fn(); },
+    document: {querySelector: () => null, querySelectorAll: () => []},
+  });
+  win.__spotshieldExpectChannel('fixture');
+  receive({data: 'fixture', ports: [port]});
+  const request = (op, args) => new Promise(resolve => {
+    const reqId = 'ui:' + replies.size;
+    replies.set(reqId, resolve);
+    port.onmessage({data: JSON.stringify({type: 'uiCatalog', op, args, reqId})});
+  });
+  return {request, player, navigations, api: win.Spicetify};
+}
+
+test('play only succeeds after the requested track is observed', async () => {
+  const platform = {};
+  const {request, player} = connectCatalog(platform);
+  const args = {uri: 'spotify:track:target'};
+  assert.match((await request('play', args)).error, /unavailable/);
+  platform.PlayerAPI = {play: async () => {}};
+  assert.match((await request('play', args)).error, /did not confirm/);
+  platform.PlayerAPI.play = async ({uri}) => { player.data.item = {uri}; };
+  assert.equal((await request('play', args)).result.ok, true);
+  platform.PlayerAPI.play = async () => { throw new Error('Restricted'); };
+  assert.equal((await request('play', args)).error, 'Restricted');
+});
+
+test('artist navigation and album paging preserve the requested destination', async () => {
+  const navigations = [];
+  const {request, api} = connectCatalog({History: {push: path => navigations.push(path)}});
+  await request('artist', {uri:'spotify:artist:ABC123'});
+  await request('webSearch', {query: 'rock & pop'});
+  assert.deepEqual(navigations, ['/artist/ABC123', '/search/rock%20%26%20pop']);
+  api.CosmosAsync = {get: async () => { throw Object.assign(new Error('raw request URL'), {status:429}); }};
+  const limited = await request('search', {query:'pop'});
+  assert.equal(limited.error, 'Spotify is limiting requests. Try again later.');
+  const calls = [];
+  api.CosmosAsync = {get: async (url, params) => {
+    calls.push([url, params.offset]);
+    return {items:[null, {uri:'spotify:track:a', name:'A'}], total:52};
+  }};
+  const {result} = await request('playlistTracks', {uri:'spotify:album:x', offset:50});
+  assert.deepEqual(calls, [['albums/x/tracks',50]]);
+  assert.equal(result.nextOffset,52);
+  assert.equal(result.items.length,1);
+});
+
+test('library pages flatten nested folders and do not repeat Liked Songs', async () => {
+  const {request} = connectCatalog({RootlistAPI: {getContents: async () => ({items:[
+    {type:'folder', items:[{uri:'spotify:playlist:a'}, {uri:'spotify:playlist:b'}]},
+  ]})}});
+  const first = await request('library', {limit:2});
+  const second = await request('library', {offset:first.result.nextOffset,limit:2});
+  assert.equal(first.result.items[0].kind, 'liked');
+  assert.equal(second.result.items[0].uri, 'spotify:playlist:b');
+  assert.equal(second.result.total, 3);
+});

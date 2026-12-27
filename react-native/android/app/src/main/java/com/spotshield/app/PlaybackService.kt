@@ -331,6 +331,15 @@ class PlaybackService : Service() {
 
         fun isPlaying(): Boolean = currentTrack?.playing == true
 
+        fun applyPreference(context: Context) {
+            if (!SpotShieldStore.get(context).readPlaybackConfig().backgroundPlayback) {
+                instance?.stopForeground(STOP_FOREGROUND_REMOVE)
+                context.stopService(Intent(context, PlaybackService::class.java))
+            } else if (instance == null && isPlaying()) {
+                currentTrack?.let { update(context, it) }
+            }
+        }
+
         fun update(context: Context, track: Track) {
             val prev = currentTrack
             val metaChanged = prev == null ||

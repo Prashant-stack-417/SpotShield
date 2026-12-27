@@ -10,7 +10,8 @@
 
 - **Official Spotify Web Player & Persistent Login**: Streams directly over HTTPS with `spotify.com`-scoped Widevine DRM, OAuth popup handling (`accounts.spotify.com`), and persistent `CookieManager` storage.
 - **Pure Spotify Mobile App UI & Optional Adapters**:
-  - **Default (`native_mobile_ua`)**: Loads Spotify's untouched official mobile web UI with `mobileResponsiveLayout: false`, `hideUpgradeBanners: false`, `recolorSpotify: false`, and `topbarButton: false`.
+  - **React Native default (`native_mobile_shell`)** uses native Home, Search, Library and playback controls over a persistent desktop WebView. Choose Sign in on Home or Spotify Login in Settings. Once signed in, tap Mobile UI to return. Palette changes affect native player screens. Custom CSS and snippets affect only the web view.
+  - **Mobile App UI and legacy Kotlin default (`native_mobile_ua`)**: Loads Spotify's untouched official mobile web UI with `mobileResponsiveLayout: false`, `hideUpgradeBanners: false`, `recolorSpotify: false`, and `topbarButton: false`.
   - **Optional modes in Settings**: Switch anytime to **Desktop Full** (`desktop`) for full desktop streaming and Spicetify hooks, or **Mobile Adapter** (`mobile_view`) for the phone-adapted desktop layout (Library tab, track action sheet, queue bottom sheet, and Now Playing sheet).
   - **Dashboard (`appassets.androidplatform.net`) / RN Screens**: `Themes`, `Colors`, `Plugins`, `Snippets`, `CSS`, `Library`, and `Settings`.
 - **Isolated Spicetify Compatibility Engine**:
@@ -81,6 +82,24 @@ The bare React Native (`0.89.1`, TypeScript) Android APK (`v1.0.0`) lives under 
 - Android APK builds run in GitHub Actions via [.github/workflows/react-native-apk.yml](.github/workflows/react-native-apk.yml):
   - Download **`Spotify.apk`** (`React Native Android APK` workflow) for the React Native app.
   - **`Spotify-APK`** (`Build SpotShield APK` workflow) is the legacy Kotlin `app/` shell.
+
+### React Native local APK
+
+Use Node 22.11+, JDK 17, Android SDK 37.0, Build Tools 37.0.0, NDK 28.2.13676358 and CMake 3.22.1. With ANDROID_HOME and JAVA_HOME set, run from the repository root.
+
+```sh
+node scripts/build-bundle.mjs
+cd react-native
+npm ci
+npm test -- --maxWorkers=2
+npx tsc --noEmit
+cd android
+bash gradlew :core:test :modules:test :app:assembleDebug -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -PspotshieldAbis=arm64-v8a,armeabi-v7a,x86_64
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n com.spotshield.app/.MainActivity
+```
+
+This debug APK runs from its embedded bundle. Use a physical Android device to verify protected playback, Bluetooth controls and screen-off behavior. The queue screen is a read-only preview. Importing a backup disables third-party plugins until you approve them on the current device.
 
 ### Installing Updates on Android
 

@@ -165,6 +165,9 @@ export interface PlaybackAudit {
     skipNext: CapabilityStatus;
     skipPrevious: CapabilityStatus;
     shuffleControl: CapabilityStatus;
+    repeatContext?: boolean;
+    repeatTrack?: boolean;
+    seek?: boolean;
     repeatControl: CapabilityStatus;
     sequentialPlayback: CapabilityStatus;
   };
@@ -172,6 +175,7 @@ export interface PlaybackAudit {
 }
 
 export interface AppInfo {
+  connection?: string;
   version: string;
   androidApi: number;
   deviceModel: string;
@@ -230,6 +234,7 @@ export interface CatalogItem {
 }
 
 export interface CatalogResponse {
+  nextOffset?: number;
   ok?: boolean;
   uri?: string;
   title?: string;

@@ -367,7 +367,7 @@
     }
   }
 
-  function ensureViewportMeta() {
+  function ensureViewportMeta(desktop) {
     whenHead(() => {
       let meta = document.querySelector('meta[name="viewport"]');
       if (!meta) {
@@ -375,7 +375,11 @@
         meta.name = "viewport";
         document.head.prepend(meta);
       }
-      const desired = "width=device-width, initial-scale=1, viewport-fit=cover";
+      // The native shell can reveal the desktop site for artist and search pages.
+      // Fit the desktop minimum width while retaining pinch zoom and full-size login.
+      const desired = desktop
+        ? "width=1024, initial-scale=" + Math.min(1, (root.screen?.width || 1024) / 1024) + ", user-scalable=yes"
+        : "width=device-width, initial-scale=1, viewport-fit=cover";
       if (meta.getAttribute("content") !== desired) meta.setAttribute("content", desired);
     });
   }
@@ -696,7 +700,7 @@
     document.documentElement.classList.toggle("spotshield", on);
     document.documentElement.dataset.spectraTheme = on && payload.themeName ? payload.themeName : "";
 
-    ensureViewportMeta();
+    ensureViewportMeta(!mobileView && (pb.userAgentMode === "native_mobile_shell" || pb.userAgentMode === "desktop"));
     setSheet("ui", UI_CSS);
     setSheet("responsive", mobileView ? (root.__spotshieldMobileCss || MOBILE_CSS) : "");
     setSheet("ads", (!safeMode && pb.hideUpgradeBanners === true) ? AD_HIDE_CSS : "");

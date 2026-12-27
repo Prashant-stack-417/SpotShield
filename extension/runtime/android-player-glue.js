@@ -45,7 +45,12 @@
             handleUiCatalog(msg.op, msg.args || {}).then((result) => {
               send({ type: "rpcResult", reqId: msg.reqId, result });
             }).catch((err) => {
-              send({ type: "rpcResult", reqId: msg.reqId, error: err && err.message ? err.message : String(err) });
+              const error = err?.status === 429 ? "Spotify is limiting requests. Try again later."
+                : err?.status === 401 ? "Sign in to Spotify to continue."
+                : err?.status === 403 ? "Spotify has restricted this action for this session."
+                : err?.status ? "Spotify could not load this content. Try the Web Player."
+                : err?.message || "Player request failed.";
+              send({ type: "rpcResult", reqId: msg.reqId, error });
             });
           } else if (msg.type === "rpc") {
             const c = window.__spotshield?.compat;
@@ -267,6 +272,18 @@
     return items;
   }
 
+  function openPlayerPath(platform, path) {
+    // Preserve the active stream and the native message port during navigation.
+    if (typeof platform?.History?.push === "function") {
+      platform.History.push(path);
+    } else if (window.history?.pushState) {
+      window.history.pushState({}, "", path);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    } else {
+      setTimeout(() => location.assign(path), 100);
+    }
+  }
+
   async function handleUiCatalog(op, args) {
     const c = window.__spotshield?.compat;
     const S = window.Spicetify;
@@ -274,6 +291,27 @@
     const cosmos = S?.CosmosAsync;
     const limit = Math.max(1, Math.min(50, Number(args.limit) || 24));
     const offset = Math.max(0, Number(args.offset) || 0);
+
+    const signedOut = document.querySelector('[data-testid="login-button"], [data-testid="login-btn"]');
+    if (signedOut && ["home", "library", "likedTracks", "recents"].includes(op)) {
+      throw new Error("Sign in to load your playlists and listening history.");
+    }
+    if (op === "webSearch") {
+      const query = String(args.query || "").trim();
+      if (!query) throw new Error("Enter a search term.");
+      openPlayerPath(plat, "/search/" + encodeURIComponent(query));
+      return {ok: true};
+    }
+    if (op === "recents") {
+      if (!cosmos?.get) throw new Error("Listening history unavailable.");
+      const data = await cosmos.get("me/player/recently-played", { limit: 50 });
+      const items = (data?.items || []).map(row => row.track).filter(t => t?.uri).map(t => ({
+        uri: t.uri, id: t.id, kind: "track", title: t.name,
+        subtitle: (t.artists || []).map(a => a.name).join(", "),
+        art: pickArt(t.album?.images), durationMs: t.duration_ms,
+      }));
+      return { items, total: items.length };
+    }
 
     if (op === "home") {
       const items = [];
@@ -313,31 +351,15 @@
             }
           } catch {}
         }
-        try {
-          const rp = await cosmos.get("me/player/recently-played", { limit: 12 });
-          const rows = Array.isArray(rp?.items) ? rp.items : [];
-          for (const row of rows) {
-            const t = row?.track;
-            if (!t) continue;
-            const uri = t.uri || (t.id ? `spotify:track:${t.id}` : "");
-            if (!uri) continue;
-            pushUniqueItem(items, seenUris, seenTitles, {
-              uri,
-              id: t.id || "",
-              kind: "track",
-              title: t.name || "Track",
-              subtitle: (t.artists || []).map((a) => a?.name).filter(Boolean).join(", "),
-              art: pickArt(t.album?.images) || pickArt(t.album?.coverArt),
-              durationMs: Number(t.duration_ms) || 0,
-            }, false);
-          }
-        } catch {}
       }
 
       if (items.length < 10) {
         for (const card of scrapeDomCards(document.querySelector("main") || document, 28)) {
           pushUniqueItem(items, seenUris, seenTitles, card, false);
         }
+      }
+      if (items.length === 1 && !plat.RootlistAPI && !document.querySelector('[data-testid="user-widget-link"], [data-testid="user-widget-avatar"]')) {
+        throw new Error("Sign in or open the Web Player to finish connecting.");
       }
       patchMissingArtFromDom(items);
       return { items: items.slice(0, 40), total: items.length };
@@ -357,33 +379,42 @@
       ];
       const seenUris = new Set(["spotify:collection:tracks"]);
       const seenTitles = new Set();
-      if (plat.RootlistAPI?.getContents) {
+      const albums = args.kind === "album";
+      if (!albums && plat.RootlistAPI?.getContents) {
         try {
           const root = await plat.RootlistAPI.getContents();
-          const list = Array.isArray(root?.items) ? root.items : [];
-          for (const p of list) {
-            if (!p || p.type === "folder" || !p.uri) continue;
-            pushUniqueItem(items, seenUris, seenTitles, extractPlaylistItem(p), false);
-          }
+          const visit = (entries) => {
+            for (const p of entries || []) {
+              if (p?.type === "folder") visit(p.items || p.children);
+              else if (p?.uri) pushUniqueItem(items, seenUris, seenTitles, extractPlaylistItem(p), false);
+            }
+          };
+          visit(root.items);
         } catch {}
       }
       if (items.length === 1 && cosmos?.get) {
         try {
-          const pl = await cosmos.get("me/playlists", { limit: 50 });
-          for (const p of (pl?.items || [])) {
-            if (!p || !p.uri) continue;
-            pushUniqueItem(items, seenUris, seenTitles, extractPlaylistItem(p), false);
+          const data = await cosmos.get(albums ? "me/albums" : "me/playlists", { limit, offset });
+          for (const row of data.items || []) {
+            const p = row?.album || row;
+            if (p?.uri) pushUniqueItem(items, seenUris, seenTitles, extractPlaylistItem(p), false);
           }
-        } catch {}
+          if (albums || offset) items.shift();
+          return {items, nextOffset: offset + data.items.length, total: data.total};
+        } catch (error) {
+          if (albums || offset) throw error;
+        }
       }
+      if (albums) throw new Error("Albums unavailable in this session.");
       if (items.length === 1) {
         const side = document.querySelector("#Desktop_LeftSidebar_Id, .Root__left-sidebar, nav");
         for (const card of scrapeDomCards(side || document, 35)) {
           pushUniqueItem(items, seenUris, seenTitles, card, false);
         }
       }
-      patchMissingArtFromDom(items);
-      return { items, total: items.length };
+      const page = items.slice(offset, offset + limit);
+      patchMissingArtFromDom(page);
+      return { items: page, nextOffset: offset + page.length, total: items.length };
     }
 
     if (op === "likedTracks") {
@@ -395,7 +426,8 @@
         subtitle: "",
         art: "",
         total: page.total || page.items.length,
-        items: (page.items || []).map((t) => ({
+        nextOffset: offset + (page.consumed ?? page.items.length),
+        items: (page.items || []).filter(t => t.uri).map((t) => ({
           uri: t.uri || "",
           id: t.id || "",
           kind: "track",
@@ -457,22 +489,24 @@
             subtitle: meta?.description || "",
             art: resolvedArt,
             total,
+            nextOffset: offset + rows.length,
             items: cleanTracks,
           };
         } catch {}
       }
       if (cosmos?.get) {
-        const endpoint = kind === "album" ? `albums/${id}` : `playlists/${id}/tracks`;
+        const endpoint = kind === "album" ? `albums/${id}/tracks` : `playlists/${id}/tracks`;
         const data = await cosmos.get(endpoint, { limit: 50, offset });
         if (kind === "album") {
-          const rows = Array.isArray(data?.tracks?.items) ? data.tracks.items : [];
-          const albumArt = pickArt(data?.images);
+          const rows = data?.items || [];
+          const albumArt = args.art || "";
           return {
             uri,
             title: data?.name || args.title || "Album",
             subtitle: (data?.artists || []).map((a) => a?.name).filter(Boolean).join(", "),
             art: albumArt,
-            total: Number(data?.total_tracks) || rows.length,
+            total: Number(data?.total) || rows.length,
+            nextOffset: offset + rows.length,
             items: rows.map((t) => ({
               uri: t?.uri || "",
               id: t?.id || "",
@@ -491,6 +525,7 @@
           subtitle: `${data?.total || rows.length} tracks`,
           art: args.art || "",
           total: Number(data?.total) || rows.length,
+          nextOffset: offset + rows.length,
           items: rows.map((r) => {
             const t = r?.track || r;
             return {
@@ -512,7 +547,7 @@
       const q = String(args.query || "").trim();
       if (!q) return { items: [], total: 0 };
       if (!cosmos?.get) throw new Error("Search requires Desktop Web session.");
-      const data = await cosmos.get("search", { q, type: "track,playlist,album,artist", limit: Math.min(20, limit) });
+      const data = await cosmos.get("search", { q, type: "track,playlist,album,artist", limit: Math.min(10, limit) });
       const items = [];
       for (const t of (data?.tracks?.items || [])) {
         if (!t?.uri) continue;
@@ -588,26 +623,68 @@
       return { title: title || "SpotShield", art, items: [], total: 0 };
     }
 
-    if (op === "play") {
-      const api = plat.PlayerAPI;
-      const uri = String(args.uri || "");
-      const uris = Array.isArray(args.uris) ? args.uris.filter(Boolean) : [];
-      const index = Math.max(0, Number(args.index) || 0);
-      if (uris.length > 0 && c?.playLikedTrack) {
-        c.playLikedTrack(uris, index);
-        setTimeout(() => pushTrack(true), 250);
-        return { ok: true };
-      }
-      if (!uri) throw new Error("Missing Spotify URI.");
-      if (args.contextUri && api?.play) {
-        await api.play({ uri: String(args.contextUri) }, {}, { skipTo: { uri } });
-      } else if (S?.Player?.playUri) {
-        await S.Player.playUri(uri);
-      } else if (api?.play) {
-        await api.play({ uri });
-      }
-      setTimeout(() => pushTrack(true), 250);
+    if (op === "artist") {
+      const id = /^spotify:artist:([a-zA-Z0-9]+)$/.exec(args.uri)?.[1];
+      if (!id) throw new Error("Invalid artist.");
+      openPlayerPath(plat, "/artist/" + id);
       return { ok: true };
+    }
+
+    if (op === "control" || op === "play") {
+      const player = S?.Player;
+      if (!player) throw new Error("Player not ready.");
+      let confirmed;
+      if (op === "play") {
+        const api = plat.PlayerAPI;
+        const uri = String(args.uri || "");
+        if (!uri || !api?.play) throw new Error("Track playback unavailable. Open the Spotify Web Player.");
+        if (args.contextUri) {
+          await api.play({ uri: args.contextUri }, {}, { skipTo: { uri } });
+        } else if (args.uris?.length > 1) {
+          await api.play({ uris: args.uris }, {}, { skipTo: { index: args.index, uri } });
+        } else {
+          await api.play({ uri });
+        }
+        confirmed = () => player.data?.item?.uri === uri && player.isPlaying();
+      } else {
+        const cmd = String(args.cmd || "");
+        if (controller && /^cmd-(shuffle-(on|off)|repeat-[012])$/.test(cmd)) {
+          lastControlResult = cmd.startsWith("cmd-repeat-")
+            ? await controller.setRepeatVerified(Number(cmd.slice(-1)))
+            : await controller.setShuffleVerified(cmd.endsWith("-on"));
+          refreshPlaybackSoon();
+          if (!lastControlResult.ok) throw new Error(lastControlResult.reason || "Spotify restricted this action.");
+          return { ok: true };
+        }
+        const before = player.data?.item;
+        const progress = player.getProgress();
+        if (cmd === "toggle") {
+          const playing = player.isPlaying();
+          await player.togglePlay();
+          confirmed = () => player.isPlaying() !== playing;
+        } else if (cmd === "prev" || cmd === "next") {
+          await (cmd === "next" ? player.next() : player.back());
+          confirmed = () => {
+            const item = player.data?.item;
+            return !!item && (item.uri !== before?.uri || item.uid !== before?.uid ||
+              (progress > 2000 && player.getProgress() < 1500));
+          };
+        } else if (/^seek:\d+$/.test(cmd)) {
+          const target = Number(cmd.slice(5));
+          await player.seek(target === 1 ? 0 : target);
+          confirmed = () => Math.abs(player.getProgress() - target) < 1500;
+        } else throw new Error("Unsupported control.");
+      }
+      for (let attempt = 0; attempt < 24; attempt++) {
+        if (confirmed()) {
+          pushTrack(true);
+          refreshPlaybackSoon();
+          return { ok: true };
+        }
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      pushTrack(true);
+      throw new Error("Spotify did not confirm playback. Check the Web Player.");
     }
 
     throw new Error("Unsupported catalog operation.");

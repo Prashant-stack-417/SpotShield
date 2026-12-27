@@ -1,6 +1,9 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import { PlayerTheme, playerPalette } from './src/playerTheme';
+import React, { useMemo, useRef, useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   BackHandler,
+  KeyboardAvoidingView,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -10,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   HomeIcon,
   LibraryIcon,
@@ -18,43 +21,43 @@ import {
   SearchIcon,
   SpotShieldIcon,
 } from './src/components/Icons';
-import {MiniPlayer} from './src/components/MiniPlayer';
-import {NowPlayingModal} from './src/components/NowPlayingModal';
-import {ToastBanner} from './src/components/Primitives';
-import {ProfileDrawer} from './src/components/ProfileDrawer';
-import {QueueSheetModal} from './src/components/QueueSheetModal';
-import {useSpotShieldState} from './src/hooks/useSpotShieldState';
-import {SpotShieldBridge} from './src/native/SpotShieldBridge';
-import {ColorsScreen} from './src/screens/ColorsScreen';
-import {CssScreen} from './src/screens/CssScreen';
-import {HomeScreen} from './src/screens/HomeScreen';
-import {LibraryScreen} from './src/screens/LibraryScreen';
-import {PlayerScreen} from './src/screens/PlayerScreen';
-import {PlaylistDetailScreen} from './src/screens/PlaylistDetailScreen';
-import {PluginsScreen} from './src/screens/PluginsScreen';
-import {SearchScreen} from './src/screens/SearchScreen';
-import {SettingsScreen} from './src/screens/SettingsScreen';
-import {SnippetsScreen} from './src/screens/SnippetsScreen';
-import {SpotifyLibraryScreen} from './src/screens/SpotifyLibraryScreen';
-import {ThemesScreen} from './src/screens/ThemesScreen';
-import {colors, radius, touchTarget} from './src/theme';
-import type {CatalogItem, MobileShellTab, TabId} from './src/types';
+import { MiniPlayer } from './src/components/MiniPlayer';
+import { NowPlayingModal } from './src/components/NowPlayingModal';
+import { ToastBanner } from './src/components/Primitives';
+import { ProfileDrawer } from './src/components/ProfileDrawer';
+import { QueueSheetModal } from './src/components/QueueSheetModal';
+import { useSpotShieldState } from './src/hooks/useSpotShieldState';
+import { SpotShieldBridge } from './src/native/SpotShieldBridge';
+import { ColorsScreen } from './src/screens/ColorsScreen';
+import { CssScreen } from './src/screens/CssScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { LibraryScreen } from './src/screens/LibraryScreen';
+import { PlayerScreen } from './src/screens/PlayerScreen';
+import { PlaylistDetailScreen } from './src/screens/PlaylistDetailScreen';
+import { PluginsScreen } from './src/screens/PluginsScreen';
+import { SearchScreen } from './src/screens/SearchScreen';
+import { SettingsScreen } from './src/screens/SettingsScreen';
+import { SnippetsScreen } from './src/screens/SnippetsScreen';
+import { SpotifyLibraryScreen } from './src/screens/SpotifyLibraryScreen';
+import { ThemesScreen } from './src/screens/ThemesScreen';
+import { colors, radius, touchTarget } from './src/theme';
+import type { CatalogItem, MobileShellTab, TabId } from './src/types';
 
-const TABS: Array<{id: TabId; label: string; glyph: string}> = [
-  {id: 'themes', label: 'Themes', glyph: '◐'},
-  {id: 'colors', label: 'Colors', glyph: '◈'},
-  {id: 'extensions', label: 'Plugins', glyph: '⬡'},
-  {id: 'snippets', label: 'Snippets', glyph: '✦'},
-  {id: 'css', label: 'CSS', glyph: '</>'},
-  {id: 'library', label: 'Library', glyph: '♪'},
-  {id: 'settings', label: 'Settings', glyph: '⚙'},
+const TABS: Array<{ id: TabId; label: string; glyph: string }> = [
+  { id: 'themes', label: 'Themes', glyph: '◐' },
+  { id: 'colors', label: 'Colors', glyph: '◈' },
+  { id: 'extensions', label: 'Plugins', glyph: '⬡' },
+  { id: 'snippets', label: 'Snippets', glyph: '✦' },
+  { id: 'css', label: 'CSS', glyph: '</>' },
+  { id: 'library', label: 'Library', glyph: '♪' },
+  { id: 'settings', label: 'Settings', glyph: '⚙' },
 ];
 
-const SHELL_TABS: Array<{id: MobileShellTab; label: string}> = [
-  {id: 'home', label: 'Home'},
-  {id: 'search', label: 'Search'},
-  {id: 'library', label: 'Your Library'},
-  {id: 'spotshield', label: 'SpotShield'},
+const SHELL_TABS: Array<{ id: MobileShellTab; label: string }> = [
+  { id: 'home', label: 'Home' },
+  { id: 'search', label: 'Search' },
+  { id: 'library', label: 'Your Library' },
+  { id: 'spotshield', label: 'SpotShield' },
 ];
 
 function renderShellIcon(id: MobileShellTab, active: boolean) {
@@ -73,8 +76,8 @@ function renderShellIcon(id: MobileShellTab, active: boolean) {
 }
 
 function SpotShieldShell() {
-  const {width, height} = useWindowDimensions();
-  const isLandscape = width >= 680 && height <= 500;
+  const { width, height } = useWindowDimensions();
+  const isLandscape = width > height && height <= 540;
 
   const [dashOpen, setDashOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('themes');
@@ -95,6 +98,9 @@ function SpotShieldShell() {
 
   const {
     state,
+    connection,
+    generation,
+    clearSession,
     cssMapCount,
     track,
     audit,
@@ -108,12 +114,55 @@ function SpotShieldShell() {
     resetAll,
   } = useSpotShieldState(openDashboard);
 
+  const palette = useMemo(() => playerPalette(state), [state]);
   const isShellMode = state.playback.userAgentMode === 'native_mobile_shell';
   const showMobileShell = isShellMode && !dashOpen && !showWebOverride;
+  // Do not keep the web override active after a mode change.
+  useEffect(() => {
+    if (!isShellMode) setShowWebOverride(false);
+  }, [isShellMode]);
+  const sideTools = isLandscape && !showMobileShell && !dashOpen;
+  const compactWeb = !dashOpen && (width < 380 || sideTools);
+
+  const profileRequest = useRef(0);
+  const login = useCallback(
+    async (clear: boolean) => {
+      profileRequest.current++;
+      setDrawerOpen(false);
+      setDashOpen(false);
+      setSelectedPlaylist(null);
+      setShellTab('home');
+      setShowWebOverride(true);
+      setNowPlayingOpen(false);
+      setQueueOpen(false);
+      setProfileAvatar('');
+      setProfileName('');
+      clearSession();
+      try {
+        if (clear) await SpotShieldBridge.clearCookies();
+        else await SpotShieldBridge.openLogin();
+      } catch {
+        showToast('Unable to open Spotify login.', true);
+      }
+    },
+    [clearSession, showToast],
+  );
+
+  useEffect(() => {
+    if (connection === 'login') {
+      setProfileName('');
+      setProfileAvatar('');
+      setSelectedPlaylist(null);
+      setShellTab('home');
+      setNowPlayingOpen(false);
+      setQueueOpen(false);
+    }
+  }, [connection]);
 
   const refreshProfile = useCallback(async () => {
+    const id = ++profileRequest.current;
     const res = await SpotShieldBridge.catalogRequest('profile');
-    if (!res.error) {
+    if (profileRequest.current === id && !res.error) {
       if (res.title) setProfileName(res.title);
       if (res.art) setProfileAvatar(res.art);
     }
@@ -122,7 +171,11 @@ function SpotShieldShell() {
   useEffect(() => {
     if (!showMobileShell) return;
     refreshProfile();
-  }, [refreshProfile, showMobileShell]);
+    const counter = profileRequest;
+    return () => {
+      counter.current++;
+    };
+  }, [refreshProfile, showMobileShell, generation]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -160,14 +213,20 @@ function SpotShieldShell() {
       return true;
     });
     return () => sub.remove();
-  }, [dashOpen, drawerOpen, isShellMode, nowPlayingOpen, queueOpen, selectedPlaylist, showWebOverride]);
+  }, [
+    dashOpen,
+    drawerOpen,
+    isShellMode,
+    nowPlayingOpen,
+    queueOpen,
+    selectedPlaylist,
+    showWebOverride,
+  ]);
 
   const sendPlayerCmd = useCallback(
     async (cmd: string) => {
-      const ok = await SpotShieldBridge.playerCommand(cmd);
-      if (!ok && SpotShieldBridge.isNativeAvailable) {
-        showToast('Player not ready yet.', true);
-      }
+      const result = await SpotShieldBridge.catalogRequest('control', { cmd });
+      if (!result.ok) showToast(result.error || 'Player did not confirm the action.', true);
     },
     [showToast],
   );
@@ -199,13 +258,14 @@ function SpotShieldShell() {
         return;
       }
       if (item.kind === 'artist') {
-        showToast(`Opened ${item.title} in Web View`);
+        const result = await SpotShieldBridge.catalogRequest('artist', { uri: item.uri });
+        if (!result.ok) return showToast(result.error || 'Artist unavailable.', true);
         setShowWebOverride(true);
         return;
       }
-      const res = await SpotShieldBridge.catalogRequest('play', {uri: item.uri});
-      if (res.error) {
-        showToast(res.error, true);
+      const res = await SpotShieldBridge.catalogRequest('play', { uri: item.uri });
+      if (!res.ok) {
+        showToast(res.error || 'Playback was not confirmed.', true);
       } else {
         setNowPlayingOpen(true);
       }
@@ -217,12 +277,10 @@ function SpotShieldShell() {
     async (uris: string[], index: number, contextUri?: string) => {
       const targetUri = uris[index] || uris[0];
       if (!targetUri) return;
-      const args = contextUri
-        ? {uri: targetUri, contextUri}
-        : {uris, index, uri: targetUri};
+      const args = contextUri ? { uri: targetUri, contextUri } : { uris, index, uri: targetUri };
       const res = await SpotShieldBridge.catalogRequest('play', args);
-      if (res.error) {
-        showToast(res.error, true);
+      if (!res.ok) {
+        showToast(res.error || 'Playback was not confirmed.', true);
       } else {
         setNowPlayingOpen(true);
       }
@@ -264,6 +322,7 @@ function SpotShieldShell() {
             onRefreshDiagnostics={refreshDiagnostics}
             onRefreshAudit={refreshAudit}
             onOpenQueue={() => setQueueOpen(true)}
+            onLogin={login}
             onResetAll={resetAll}
             onToast={showToast}
           />
@@ -279,11 +338,12 @@ function SpotShieldShell() {
         activeOpacity={0.8}
         onPress={() => setActiveTab(tab.id)}
         accessibilityRole="tab"
-        accessibilityState={{selected: active}}
+        accessibilityState={{ selected: active }}
         style={[
           isLandscape ? styles.sideNavBtn : styles.bottomNavBtn,
           active && styles.navBtnActive,
-        ]}>
+        ]}
+      >
         <Text style={[styles.navGlyph, active && styles.navTextActive]}>{tab.glyph}</Text>
         <Text numberOfLines={1} style={[styles.navLabel, active && styles.navTextActive]}>
           {tab.label}
@@ -293,206 +353,271 @@ function SpotShieldShell() {
   });
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
-      <StatusBar barStyle="light-content" />
+    <PlayerTheme.Provider value={palette}>
+      <SafeAreaView
+        style={[styles.safe, sideTools && styles.horizontal, { backgroundColor: palette.sidebar }]}
+        edges={['top', 'bottom', 'left', 'right']}
+      >
+        <StatusBar barStyle="light-content" />
 
-      {!showMobileShell ? (
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <Text numberOfLines={1} style={styles.brand}>
-              SpotShield Web
-            </Text>
-            {state.safety.safeMode ? <Text style={styles.safePill}>SAFE</Text> : null}
-          </View>
-          <View style={styles.headerRight}>
-            {dashOpen ? (
-              <Switch
-                value={state.enabled}
-                onValueChange={v => updateState(prev => ({...prev, enabled: v}))}
-                trackColor={{false: '#3e3e3e', true: colors.accent}}
-                thumbColor="#ffffff"
-                accessibilityLabel="Toggle SpotShield engine"
-              />
-            ) : null}
-            {isShellMode && !dashOpen && showWebOverride ? (
+        {!showMobileShell ? (
+          <View style={[styles.header, sideTools && styles.toolRail]}>
+            {!sideTools && (
+              <View style={styles.headerLeft}>
+                <Text numberOfLines={1} style={styles.brand}>
+                  {compactWeb && isShellMode ? '' : 'SpotShield'}
+                </Text>
+                {state.safety.safeMode ? <Text style={styles.safePill}>SAFE</Text> : null}
+              </View>
+            )}
+            <View style={[styles.headerRight, sideTools && styles.vertical]}>
+              {dashOpen && width >= 420 ? (
+                <Switch
+                  value={state.enabled}
+                  onValueChange={v => updateState(prev => ({ ...prev, enabled: v }))}
+                  trackColor={{ false: '#3e3e3e', true: colors.accent }}
+                  thumbColor="#ffffff"
+                  accessibilityLabel="Toggle SpotShield engine"
+                />
+              ) : null}
+              {isShellMode && !dashOpen && showWebOverride ? (
+                <TouchableOpacity
+                  onPress={() => setShowWebOverride(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Return to native mobile UI"
+                  style={sideTools ? styles.headerBtn : styles.headerAction}
+                >
+                  {sideTools ? (
+                    <HomeIcon size={22} />
+                  ) : (
+                    <Text style={styles.headerActionText}>Mobile UI</Text>
+                  )}
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity
-                onPress={() => setShowWebOverride(false)}
+                onPress={() => {
+                  if (dashOpen) setActiveTab('settings');
+                  else SpotShieldBridge.reloadPlayer(true);
+                }}
                 accessibilityRole="button"
-                style={styles.headerAction}>
-                <Text style={styles.headerActionText}>Mobile UI</Text>
+                accessibilityLabel={dashOpen ? 'Open settings' : 'Reload Spotify player'}
+                style={styles.headerBtn}
+              >
+                {connection === 'loading' && !dashOpen ? (
+                  <ActivityIndicator color={colors.accent} size="small" />
+                ) : dashOpen ? (
+                  <SpotShieldIcon
+                    color={activeTab === 'settings' ? colors.accent : colors.text}
+                    size={22}
+                  />
+                ) : (
+                  <ReloadIcon color="#ffffff" size={18} />
+                )}
               </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              onPress={() => SpotShieldBridge.reloadPlayer(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Reload Spotify player"
-              style={styles.headerBtn}>
-              <ReloadIcon color="#ffffff" size={18} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setDashOpen(prev => !prev)}
-              accessibilityRole="button"
-              accessibilityLabel={dashOpen ? 'Back to Player' : 'Open SpotShield Settings'}
-              style={[styles.headerAction, dashOpen && styles.headerActionActive]}>
-              <Text style={[styles.headerActionText, dashOpen && styles.headerActionTextActive]}>
-                {dashOpen ? 'Player' : 'Settings'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : null}
-
-      <View style={styles.content}>
-        {/* Keep PlayerScreen mounted permanently so audio & cookies stay alive. */}
-        <PlayerScreen hidden={dashOpen || showMobileShell} />
-
-        {showMobileShell ? (
-          <View style={styles.shell}>
-            <View style={styles.screenArea}>
-              {selectedPlaylist ? (
-                <PlaylistDetailScreen
-                  item={selectedPlaylist}
-                  onBack={() => setSelectedPlaylist(null)}
-                  onPlayTrack={handlePlayPlaylistTrack}
-                  canShuffle={audit.capabilities.shuffleControl === 'SUPPORTED'}
-                  shuffleEnabled={audit.shuffleEnabled}
-                  onToggleShuffle={() =>
-                    sendPlayerCmd(audit.shuffleEnabled ? 'cmd-shuffle-off' : 'cmd-shuffle-on')
-                  }
-                />
-              ) : shellTab === 'search' ? (
-                <SearchScreen onSelectItem={handleCatalogSelect} />
-              ) : shellTab === 'library' ? (
-                <SpotifyLibraryScreen
-                  onSelectItem={handleCatalogSelect}
-                  onOpenWebPlayer={() => setShowWebOverride(true)}
-                  onOpenDrawer={() => setDrawerOpen(true)}
-                  avatarUrl={profileAvatar}
-                  displayName={profileName}
-                />
-              ) : (
-                <HomeScreen
-                  onSelectItem={handleCatalogSelect}
-                  onOpenWebPlayer={() => setShowWebOverride(true)}
-                  onOpenDrawer={() => setDrawerOpen(true)}
-                  onShowAllRecents={() => {
-                    setSelectedPlaylist(null);
-                    setShellTab('library');
-                  }}
-                  avatarUrl={profileAvatar}
-                  displayName={profileName}
-                />
-              )}
-            </View>
-            <MiniPlayer
-              track={track}
-              onOpenNowPlaying={() => setNowPlayingOpen(true)}
-              onTogglePlay={() => sendPlayerCmd('toggle')}
-              onNext={() => sendPlayerCmd('next')}
-            />
-            <View style={styles.shellBar}>
-              {SHELL_TABS.map(tab => {
-                const active = tab.id !== 'spotshield' && shellTab === tab.id && !selectedPlaylist;
-                return (
-                  <TouchableOpacity
-                    key={tab.id}
-                    activeOpacity={0.8}
-                    onPress={() => {
-                      if (tab.id === 'spotshield') {
-                        openDashboard();
-                        return;
-                      }
-                      setSelectedPlaylist(null);
-                      setShellTab(tab.id);
-                    }}
-                    accessibilityRole="tab"
-                    accessibilityState={{selected: active}}
-                    style={styles.shellTab}>
-                    {renderShellIcon(tab.id, active)}
-                    <Text numberOfLines={1} style={[styles.shellLabel, active && styles.shellActive]}>
-                      {tab.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+              <TouchableOpacity
+                onPress={() => {
+                  if (!dashOpen) setActiveTab('settings');
+                  setDashOpen(prev => !prev);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={dashOpen ? 'Back to Player' : 'Open SpotShield Settings'}
+                style={[
+                  sideTools ? styles.headerBtn : styles.headerAction,
+                  dashOpen && styles.headerActionActive,
+                ]}
+              >
+                {sideTools ? (
+                  <SpotShieldIcon size={22} />
+                ) : (
+                  <Text
+                    style={[styles.headerActionText, dashOpen && styles.headerActionTextActive]}
+                  >
+                    {dashOpen ? 'Player' : 'Settings'}
+                  </Text>
+                )}
+              </TouchableOpacity>
             </View>
           </View>
         ) : null}
 
-        {dashOpen ? (
-          <View style={[styles.dashboard, isLandscape && styles.dashboardLandscape]}>
-            {isLandscape ? (
-              <ScrollView style={styles.sidebar} contentContainerStyle={styles.sidebarContent}>
-                {navItems}
-              </ScrollView>
-            ) : null}
+        <View style={styles.content}>
+          {/* Keep PlayerScreen mounted permanently so audio & cookies stay alive. */}
+          <PlayerScreen hidden={dashOpen || showMobileShell} />
 
-            <View style={styles.dashMain}>
-              <View style={styles.screenArea}>{renderTabContent()}</View>
+          {showMobileShell ? (
+            <View style={[styles.shell, { backgroundColor: palette.bg }]}>
+              <View style={styles.screenArea}>
+                {selectedPlaylist ? (
+                  <View style={styles.screenArea}>
+                    <PlaylistDetailScreen
+                      item={selectedPlaylist}
+                      onBack={() => setSelectedPlaylist(null)}
+                      onPlayTrack={handlePlayPlaylistTrack}
+                      canShuffle={audit.capabilities.shuffleControl === 'SUPPORTED'}
+                      shuffleEnabled={audit.shuffleEnabled}
+                      onToggleShuffle={() =>
+                        sendPlayerCmd(audit.shuffleEnabled ? 'cmd-shuffle-off' : 'cmd-shuffle-on')
+                      }
+                    />
+                  </View>
+                ) : null}
+                <View style={[styles.screenArea, selectedPlaylist && styles.hidden]}>
+                  {shellTab === 'search' ? (
+                    <SearchScreen
+                      onSelectItem={handleCatalogSelect}
+                      onWebSearch={async query => {
+                        const res = await SpotShieldBridge.catalogRequest('webSearch', { query });
+                        if (!res.ok) showToast(res.error || 'Search unavailable.', true);
+                        setShowWebOverride(true);
+                      }}
+                    />
+                  ) : shellTab === 'library' ? (
+                    <SpotifyLibraryScreen
+                      key={generation}
+                      onSelectItem={handleCatalogSelect}
+                      onOpenWebPlayer={() => setShowWebOverride(true)}
+                      onOpenDrawer={() => setDrawerOpen(true)}
+                      avatarUrl={profileAvatar}
+                      displayName={profileName}
+                    />
+                  ) : (
+                    <HomeScreen
+                      key={generation}
+                      connection={connection}
+                      onLogin={() => login(false)}
+                      onSelectItem={handleCatalogSelect}
+                      onOpenWebPlayer={() => setShowWebOverride(true)}
+                      onOpenDrawer={() => setDrawerOpen(true)}
+                      avatarUrl={profileAvatar}
+                      displayName={profileName}
+                    />
+                  )}
+                </View>
+              </View>
               <MiniPlayer
                 track={track}
+                audit={audit}
                 onOpenNowPlaying={() => setNowPlayingOpen(true)}
                 onTogglePlay={() => sendPlayerCmd('toggle')}
                 onNext={() => sendPlayerCmd('next')}
               />
-              {!isLandscape ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.bottomBar}
-                  contentContainerStyle={styles.bottomBarContent}>
+              <View style={[styles.shellBar, { backgroundColor: palette.sidebar }]}>
+                {SHELL_TABS.map(tab => {
+                  const active =
+                    tab.id !== 'spotshield' && shellTab === tab.id && !selectedPlaylist;
+                  return (
+                    <TouchableOpacity
+                      key={tab.id}
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        if (tab.id === 'spotshield') {
+                          openDashboard();
+                          return;
+                        }
+                        setSelectedPlaylist(null);
+                        setShellTab(tab.id);
+                      }}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      style={styles.shellTab}
+                    >
+                      {renderShellIcon(tab.id, active)}
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.shellLabel,
+                          { color: active ? palette.text : palette.subtext },
+                        ]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
+
+          {dashOpen ? (
+            <View style={[styles.dashboard, isLandscape && styles.dashboardLandscape]}>
+              {isLandscape ? (
+                <ScrollView style={styles.sidebar} contentContainerStyle={styles.sidebarContent}>
                   {navItems}
                 </ScrollView>
               ) : null}
+
+              <View style={styles.dashMain}>
+                <View style={styles.screenArea}>{renderTabContent()}</View>
+                <MiniPlayer
+                  track={track}
+                  audit={audit}
+                  onOpenNowPlaying={() => setNowPlayingOpen(true)}
+                  onTogglePlay={() => sendPlayerCmd('toggle')}
+                  onNext={() => sendPlayerCmd('next')}
+                />
+                {!isLandscape ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.bottomBar}
+                    contentContainerStyle={styles.bottomBarContent}
+                  >
+                    {navItems}
+                  </ScrollView>
+                ) : null}
+              </View>
             </View>
-          </View>
-        ) : null}
-      </View>
+          ) : null}
+        </View>
 
-      <NowPlayingModal
-        visible={nowPlayingOpen}
-        track={track}
-        audit={audit}
-        onClose={() => setNowPlayingOpen(false)}
-        onCommand={sendPlayerCmd}
-        onOpenQueue={() => setQueueOpen(true)}
-      />
+        <NowPlayingModal
+          toast={toast}
+          visible={nowPlayingOpen}
+          track={track}
+          audit={audit}
+          onClose={() => setNowPlayingOpen(false)}
+          onCommand={sendPlayerCmd}
+          onOpenQueue={() => setQueueOpen(true)}
+        />
 
-      <QueueSheetModal
-        visible={queueOpen}
-        track={track}
-        audit={audit}
-        onClose={() => setQueueOpen(false)}
-      />
+        <QueueSheetModal
+          visible={queueOpen}
+          track={track}
+          audit={audit}
+          onClose={() => setQueueOpen(false)}
+        />
 
-      <ProfileDrawer
-        visible={drawerOpen}
-        displayName={profileName}
-        avatarUrl={profileAvatar}
-        onClose={() => setDrawerOpen(false)}
-        onOpenWebPlayer={() => setShowWebOverride(true)}
-        onReload={() => {
-          SpotShieldBridge.reloadPlayer(true);
-          refreshProfile();
-          showToast('Reloading Spotify Web Player...');
-        }}
-        onOpenLiked={openLikedSongs}
-        onOpenQueue={() => setQueueOpen(true)}
-        onOpenTab={tab => {
-          setActiveTab(tab);
-          openDashboard();
-        }}
-      />
+        <ProfileDrawer
+          visible={drawerOpen}
+          displayName={profileName}
+          avatarUrl={profileAvatar}
+          onClose={() => setDrawerOpen(false)}
+          onOpenWebPlayer={() => setShowWebOverride(true)}
+          onReload={() => {
+            SpotShieldBridge.reloadPlayer(true);
+            refreshProfile();
+            showToast('Reloading Spotify Web Player...');
+          }}
+          onOpenLiked={openLikedSongs}
+          onOpenQueue={() => setQueueOpen(true)}
+          onOpenTab={tab => {
+            setActiveTab(tab);
+            openDashboard();
+          }}
+        />
 
-      <ToastBanner toast={toast} />
-    </SafeAreaView>
+        {!nowPlayingOpen && <ToastBanner toast={toast} />}
+      </SafeAreaView>
+    </PlayerTheme.Provider>
   );
 }
 
 export default function App() {
   return (
     <SafeAreaProvider>
-      <SpotShieldShell />
+      <KeyboardAvoidingView style={styles.safe} behavior="padding">
+        <SpotShieldShell />
+      </KeyboardAvoidingView>
     </SafeAreaProvider>
   );
 }
@@ -502,6 +627,9 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000000',
   },
+  horizontal: { flexDirection: 'row' },
+  vertical: { flexDirection: 'column' },
+  toolRail: { width: 48, paddingHorizontal: 0, justifyContent: 'center', borderBottomWidth: 0 },
   header: {
     minHeight: 50,
     flexDirection: 'row',
@@ -541,7 +669,7 @@ const styles = StyleSheet.create({
   },
   headerBtn: {
     width: touchTarget.min,
-    height: 44,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -551,8 +679,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   headerAction: {
-    minHeight: 38,
-    paddingHorizontal: 14,
+    minHeight: 44,
+    paddingHorizontal: 12,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceElevated,
     borderWidth: 1,
@@ -589,7 +717,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   sidebar: {
-    width: 184,
+    width: 128,
     flexGrow: 0,
     backgroundColor: colors.surface,
     borderRightWidth: 1,
@@ -603,6 +731,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  hidden: { display: 'none' },
   screenArea: {
     flex: 1,
   },
@@ -631,8 +760,8 @@ const styles = StyleSheet.create({
     minHeight: touchTarget.min,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
+    gap: 6,
+    paddingHorizontal: 6,
     borderRadius: radius.md,
   },
   navBtnActive: {

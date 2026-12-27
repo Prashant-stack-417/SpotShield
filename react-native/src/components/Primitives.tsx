@@ -117,20 +117,24 @@ export function ActionButton({
 }
 
 export function ChipButton({
+  style,
   label,
   active,
   onPress,
 }: {
   label: string;
   active?: boolean;
+  style?: ViewStyle;
   onPress: () => void;
 }) {
   return (
     <TouchableOpacity
       activeOpacity={0.8}
       onPress={onPress}
-      style={[styles.chip, active && styles.chipActive]}>
-      <Text numberOfLines={1} style={[styles.chipText, active && styles.chipTextActive]}>
+      accessibilityRole="button"
+      accessibilityState={{selected: !!active}}
+      style={[styles.chip, style, active && styles.chipActive]}>
+      <Text style={[styles.chipText, active && styles.chipTextActive]}>
         {label}
       </Text>
     </TouchableOpacity>
@@ -282,6 +286,8 @@ const styles = StyleSheet.create({
     borderColor: colors.accentBorder,
   },
   chipText: {
+    textAlign: 'center',
+    flexShrink: 1,
     color: colors.subtext,
     fontSize: 13,
     fontWeight: '600',

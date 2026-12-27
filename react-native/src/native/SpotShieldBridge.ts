@@ -128,10 +128,15 @@ export const SpotShieldBridge = {
   getAppInfo: () => bridge.getAppInfo(),
   playerCommand: (cmd: string) => bridge.playerCommand(cmd),
   catalogRequest: async (
-    op: 'home' | 'library' | 'likedTracks' | 'playlistTracks' | 'search' | 'profile' | 'play',
+    op: 'home' | 'library' | 'likedTracks' | 'playlistTracks' | 'search' | 'profile' | 'play' | 'artist' | 'control' | 'recents' | 'webSearch',
     args: Record<string, unknown> = {},
   ): Promise<CatalogResponse> => {
-    const raw = await bridge.catalogRequest(op, JSON.stringify(args));
+    let raw: string;
+    try {
+      raw = await bridge.catalogRequest(op, JSON.stringify(args));
+    } catch {
+      return {error: 'Player disconnected. Please retry.'};
+    }
     return safeJsonParse<CatalogResponse>(raw, {error: 'Invalid response from player bridge.'});
   },
   reloadPlayer: (forceReload = true) => bridge.reloadPlayer(forceReload),

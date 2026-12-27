@@ -1,8 +1,9 @@
+import { themedStyles } from '../playerTheme';
 import React from 'react';
-import {Image, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import {formatMs} from '../theme';
-import type {CatalogItem} from '../types';
-import {LikedCover, MusicNoteIcon} from './Icons';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { formatMs } from '../theme';
+import type { CatalogItem } from '../types';
+import { LikedCover, MusicNoteIcon } from './Icons';
 
 export function CatalogRow({
   item,
@@ -15,6 +16,7 @@ export function CatalogRow({
   showArt?: boolean;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   const isLiked = item.kind === 'liked';
   const isArtist = item.kind === 'artist';
   const isLibraryItem =
@@ -29,22 +31,17 @@ export function CatalogRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={item.title}
-      style={styles.row}>
-      {typeof index === 'number' ? (
-        <Text style={styles.index}>{index + 1}</Text>
-      ) : null}
+      style={styles.row}
+    >
+      {typeof index === 'number' ? <Text style={styles.index}>{index + 1}</Text> : null}
 
       {showArt ? (
         isLiked ? (
           <LikedCover size={isLibraryItem ? 58 : 48} borderRadius={isLibraryItem ? 6 : 4} />
         ) : item.art ? (
           <Image
-            source={{uri: item.art}}
-            style={[
-              styles.art,
-              isLibraryItem && styles.artLg,
-              isArtist && styles.artRound,
-            ]}
+            source={{ uri: item.art }}
+            style={[styles.art, isLibraryItem && styles.artLg, isArtist && styles.artRound]}
           />
         ) : (
           <View
@@ -53,7 +50,8 @@ export function CatalogRow({
               isLibraryItem && styles.artLg,
               styles.fallbackArt,
               isArtist && styles.artRound,
-            ]}>
+            ]}
+          >
             <MusicNoteIcon color="#8f8f8f" size={20} />
           </View>
         )
@@ -64,73 +62,73 @@ export function CatalogRow({
           {item.title}
         </Text>
         <Text numberOfLines={1} style={styles.subtitle}>
-          {item.subtitle || (item.kind[0].toUpperCase() + item.kind.slice(1))}
+          {item.subtitle || item.kind[0].toUpperCase() + item.kind.slice(1)}
         </Text>
       </View>
 
-      {item.durationMs > 0 ? (
-        <Text style={styles.dur}>{formatMs(item.durationMs)}</Text>
-      ) : null}
+      {item.durationMs > 0 ? <Text style={styles.dur}>{formatMs(item.durationMs)}</Text> : null}
     </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 62,
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-  },
-  index: {
-    width: 24,
-    color: '#b3b3b3',
-    fontSize: 14,
-    fontWeight: '500',
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
-  },
-  art: {
-    width: 48,
-    height: 48,
-    borderRadius: 4,
-    backgroundColor: '#282828',
-  },
-  artLg: {
-    width: 58,
-    height: 58,
-    borderRadius: 6,
-  },
-  artRound: {
-    borderRadius: 29,
-  },
-  fallbackArt: {
-    backgroundColor: '#282828',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  meta: {
-    flex: 1,
-    minWidth: 0,
-    gap: 3,
-  },
-  title: {
-    color: '#ffffff',
-    fontSize: 15.5,
-    fontWeight: '500',
-    letterSpacing: -0.1,
-  },
-  subtitle: {
-    color: '#a7a7a7',
-    fontSize: 13,
-    fontWeight: '400',
-  },
-  dur: {
-    color: '#a7a7a7',
-    fontSize: 12.5,
-    fontVariant: ['tabular-nums'],
-    paddingLeft: 4,
-  },
-});
+const useStyles = themedStyles(palette =>
+  StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      minHeight: 62,
+      paddingHorizontal: 16,
+      paddingVertical: 7,
+    },
+    index: {
+      width: 24,
+      color: palette.subtext,
+      fontSize: 14,
+      fontWeight: '500',
+      textAlign: 'center',
+      fontVariant: ['tabular-nums'],
+    },
+    art: {
+      width: 48,
+      height: 48,
+      borderRadius: 4,
+      backgroundColor: palette.card,
+    },
+    artLg: {
+      width: 58,
+      height: 58,
+      borderRadius: 6,
+    },
+    artRound: {
+      borderRadius: 29,
+    },
+    fallbackArt: {
+      backgroundColor: palette.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    meta: {
+      flex: 1,
+      minWidth: 0,
+      gap: 3,
+    },
+    title: {
+      color: palette.text,
+      fontSize: 15.5,
+      fontWeight: '500',
+      letterSpacing: -0.1,
+    },
+    subtitle: {
+      color: '#a7a7a7',
+      fontSize: 13,
+      fontWeight: '400',
+    },
+    dur: {
+      color: '#a7a7a7',
+      fontSize: 12.5,
+      fontVariant: ['tabular-nums'],
+      paddingLeft: 4,
+    },
+  }),
+);
